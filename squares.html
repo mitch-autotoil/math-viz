@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Numbers → Squares → Roots</title>
+<style>
+  :root{
+    --bg:#14141d; --panel:#1a1a26; --ink:#b9b1f0; --sub:#8f87c9;
+    --accent:#9d8bff; --btn:#23233a; --btnhi:#33335a; --line:#2b2b45;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:#e9e6ff;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;}
+  #wrap{display:flex;flex-direction:column;height:100%;}
+  #stage{position:relative;flex:1;min-height:0;}
+  canvas{display:block;width:100%;height:100%;touch-action:none;}
+  #hint{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);
+    font-size:12px;color:var(--sub);opacity:0;transition:opacity .4s;
+    pointer-events:none;background:rgba(20,20,29,.6);padding:3px 10px;border-radius:6px;}
+  #panel{padding:12px 16px 16px;background:var(--bg);border-top:1px solid var(--line);}
+  .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:7px 0;}
+  .center{justify-content:center;min-height:52px;}
+
+  /* prominent middle controls */
+  #center{display:flex;align-items:center;justify-content:center;gap:18px;
+    min-height:58px;}
+  .cbtn{background:linear-gradient(180deg,#4636a0,#3a2f7a);color:#fff;
+    border:1px solid var(--accent);border-radius:10px;padding:13px 28px;
+    font:inherit;font-size:16px;font-weight:bold;cursor:pointer;
+    box-shadow:0 0 16px rgba(157,139,255,.45);transition:.15s;}
+  .cbtn:hover{filter:brightness(1.12);}
+  #areaBig{font-size:19px;font-weight:bold;color:#fff;line-height:1.35;
+    text-shadow:0 0 14px rgba(157,139,255,.6);min-width:210px;text-align:right;}
+  #areaBig .side{font-size:16px;color:var(--accent);font-weight:bold;}
+  .toggle{background:var(--btn);border:1px solid var(--line);border-radius:10px;
+    color:#e9e6ff;padding:11px 20px;font:inherit;font-size:14px;cursor:pointer;}
+  .toggle.on{border-color:var(--accent);background:#2f2760;
+    box-shadow:0 0 12px rgba(157,139,255,.35);}
+  #stepDots{display:flex;gap:7px;}
+  #stepDots i{width:8px;height:8px;border-radius:50%;background:#33335a;display:block;}
+  #stepDots i.on{background:var(--accent);box-shadow:0 0 8px var(--accent);}
+
+  /* mode + example buttons */
+  button.mode{background:var(--btn);color:#e9e6ff;border:1px solid var(--line);
+    border-radius:8px;padding:9px 16px;font:inherit;font-size:13px;cursor:pointer;transition:.15s;}
+  button.mode:hover{background:var(--btnhi);}
+  button.mode.active{background:#3a2f7a;border-color:var(--accent);color:#fff;
+    box-shadow:0 0 12px rgba(157,139,255,.45);}
+  .examples{justify-content:center;min-height:30px;}
+  .examples span{color:var(--sub);font-size:12px;margin-right:4px;}
+  button.ex{background:transparent;border:1px solid var(--line);color:var(--ink);
+    border-radius:6px;padding:5px 11px;font:inherit;font-size:12px;cursor:pointer;}
+  button.ex:hover{border-color:var(--accent);color:#fff;}
+  .hidden{display:none !important;}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="c"></canvas>
+    <div id="hint">drag the handles on the axes</div>
+  </div>
+
+  <div id="panel">
+    <!-- prominent middle section -->
+    <div id="center">
+      <div id="tutCenter" class="hidden" style="display:flex;align-items:center;gap:18px;">
+        <div id="stepDots"></div>
+        <button id="nextBtn" class="cbtn">Next →</button>
+      </div>
+      <button id="lockBtn" class="toggle on hidden">▣&nbsp; Lock square (a = b): ON</button>
+      <div id="rootCenter" class="hidden" style="display:flex;align-items:center;gap:18px;">
+        <span id="areaBig">Area = 9</span>
+        <button id="collapseBtn" class="cbtn">Collapse&nbsp;↓</button>
+      </div>
+    </div>
+
+    <div class="row examples" id="examples"></div>
+
+    <div class="row center">
+      <button class="mode active" data-mode="tutorial">Tutorial</button>
+      <button class="mode" data-mode="multiply">Multiply&nbsp;a×b</button>
+      <button class="mode" data-mode="root">Root&nbsp;√N</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const cv = document.getElementById("c");
+const ctx = cv.getContext("2d");
+const hintEl = document.getElementById("hint");
+
+const C = {
+  panel:"#1a1a26", axis:"#8d82e6", axisHot:"#c8bdff", grid:"#2c2850",
+  fill:"rgba(124,112,216,0.30)", edge:"#bdb1ff", dot:"#ffffff", dotGlow:"#d6ccff",
+  knob:"#9d8bff", ink:"#b9b1f0", title:"#ffffff", sub:"#9a91d6", diag:"#5a4fa0"
+};
+const LIM = 10.6;
+const easeK = 0.20;
+const ease = (c,t)=>c+(t-c)*easeK;
+const clampi = (v,lo,hi)=>Math.max(lo,Math.min(hi,Math.round(v)));
+
+// ---- state ---------------------------------------------------------------
+const S = {
+  mode:"tutorial", a:3, b:3, N:9, lock:true, collapsed:false,
+  cur:{Wc:0,Hc:0,yaxis:0,label:0},
+  tgt:{Wc:0,Hc:0,yaxis:0,label:0},
+  narration:"", big:"",
+  step:0, drag:null, lastT:performance.now(),
+};
+const set=(W,H,y,l)=>{S.tgt.Wc=W;S.tgt.Hc=H;S.tgt.yaxis=y;S.tgt.label=l;};
+
+// ---- view ----------------------------------------------------------------
+let VX,VY,SCALE;
+function resize(){
+  const dpr=Math.min(window.devicePixelRatio||1,2);
+  const w=cv.clientWidth,h=cv.clientHeight;
+  cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  const m=58;
+  SCALE=(Math.min(w,h)-2*m)/(LIM+0.4);
+  VX=m+18; VY=h-m;
+}
+window.addEventListener("resize",resize);
+const wx=x=>VX+x*SCALE, wy=y=>VY-y*SCALE;
+
+// ---- glow helpers --------------------------------------------------------
+function gline(x0,y0,x1,y1,color,lw,blur,alpha){
+  ctx.save();ctx.globalAlpha=alpha==null?1:alpha;ctx.strokeStyle=color;
+  ctx.lineWidth=lw;ctx.lineCap="round";ctx.shadowColor=color;ctx.shadowBlur=blur==null?10:blur;
+  ctx.beginPath();ctx.moveTo(wx(x0),wy(y0));ctx.lineTo(wx(x1),wy(y1));ctx.stroke();ctx.restore();
+}
+function dotW(x,y,r){
+  ctx.save();ctx.shadowColor=C.dotGlow;ctx.shadowBlur=26;ctx.fillStyle=C.dot;
+  ctx.beginPath();ctx.arc(wx(x),wy(y),r,0,7);ctx.fill();ctx.shadowBlur=12;ctx.fill();ctx.restore();
+}
+function knob(x,y,label){
+  ctx.save();
+  ctx.fillStyle=C.knob;ctx.shadowColor=C.knob;ctx.shadowBlur=16;
+  ctx.beginPath();ctx.arc(wx(x),wy(y),8.5,0,7);ctx.fill();
+  ctx.shadowBlur=0;ctx.lineWidth=1.6;ctx.globalAlpha=.6;ctx.strokeStyle="#fff";ctx.stroke();
+  ctx.restore();
+  if(label){
+    ctx.save();ctx.fillStyle="#fff";ctx.font="bold 12px ui-monospace,monospace";
+    ctx.textAlign="center";ctx.textBaseline="middle";
+    ctx.fillText(label,wx(x),wy(y)-18);ctx.restore();
+  }
+}
+function arrowHead(x,y,dir){
+  ctx.save();ctx.fillStyle=C.axis;ctx.shadowColor=C.axis;ctx.shadowBlur=8;
+  const px=wx(x),py=wy(y),s=9;ctx.beginPath();
+  if(dir==='x'){ctx.moveTo(px,py);ctx.lineTo(px-s,py-s*.7);ctx.lineTo(px-s,py+s*.7);}
+  else{ctx.moveTo(px,py);ctx.lineTo(px-s*.7,py+s);ctx.lineTo(px+s*.7,py+s);}
+  ctx.closePath();ctx.fill();ctx.restore();
+}
+
+// ---- scene ---------------------------------------------------------------
+function draw(){
+  const w=cv.clientWidth,h=cv.clientHeight;
+  ctx.clearRect(0,0,w,h);ctx.fillStyle=C.panel;ctx.fillRect(0,0,w,h);
+  const {Wc,Hc,yaxis,label}=S.cur;
+
+  // grid
+  ctx.save();ctx.strokeStyle=C.grid;ctx.lineWidth=1;
+  for(let i=0;i<=Math.floor(LIM);i++){
+    ctx.beginPath();ctx.moveTo(wx(i),wy(0));ctx.lineTo(wx(i),wy(LIM));ctx.stroke();
+    ctx.beginPath();ctx.moveTo(wx(0),wy(i));ctx.lineTo(wx(LIM),wy(i));ctx.stroke();
+  } ctx.restore();
+
+  // root diagonal guide
+  if(S.mode==="root"){ ctx.save();ctx.setLineDash([5,6]);
+    gline(0,0,LIM-0.2,LIM-0.2,C.diag,1.5,4,0.9);ctx.restore(); }
+
+  // axes
+  gline(0,0,LIM-0.15,0,C.axis,2.4,10,0.95);arrowHead(LIM,0,'x');
+  if(yaxis>0.02){const top=(LIM-0.15)*yaxis;
+    gline(0,0,0,top,C.axis,2.4,10,0.95*yaxis);arrowHead(0,top+0.12,'y');}
+
+  // ticks
+  ctx.save();ctx.fillStyle=C.ink;ctx.font="13px ui-monospace,monospace";
+  ctx.textAlign="center";ctx.textBaseline="top";
+  for(let i=0;i<=Math.floor(LIM);i++)ctx.fillText(i,wx(i),wy(0)+8);
+  if(yaxis>0.6){ctx.textAlign="right";ctx.textBaseline="middle";ctx.globalAlpha=(yaxis-0.6)/0.4;
+    for(let i=1;i<=Math.floor(LIM);i++)ctx.fillText(i,wx(0)-9,wy(i));}
+  ctx.restore();
+
+  // area
+  if(Wc>0.02&&Hc>0.02){
+    ctx.save();ctx.fillStyle=C.fill;ctx.fillRect(wx(0),wy(Hc),Wc*SCALE,Hc*SCALE);ctx.restore();
+    gline(0,Hc,Wc,Hc,C.edge,2,8,0.85);gline(Wc,0,Wc,Hc,C.edge,2,8,0.85);
+  }
+  // traveled path
+  gline(0,0,Wc,0,C.axisHot,3,14,1);
+  if(Hc>0.02)gline(0,0,0,Hc,C.axisHot,3,14,1);
+
+  // axis slider handles (multiply only)
+  if(S.mode==="multiply"){
+    knob(Wc,0,"a="+S.a);
+    if(yaxis>0.5) knob(0,Hc,"b="+S.b);
+  }
+  // corner dot
+  dotW(Wc,Hc,8);
+
+  // big result (top-right)
+  if(S.big&&label>0.03){ctx.save();ctx.globalAlpha=Math.min(1,label);
+    ctx.fillStyle=C.title;ctx.font="bold 30px ui-monospace,monospace";
+    ctx.textAlign="right";ctx.textBaseline="top";
+    ctx.shadowColor="rgba(157,139,255,.6)";ctx.shadowBlur=18;
+    ctx.fillText(S.big,w-26,22);ctx.restore();}
+  // narration (top-left)
+  if(S.narration){ctx.save();ctx.fillStyle=C.sub;ctx.font="italic 14px ui-monospace,monospace";
+    ctx.textAlign="left";ctx.textBaseline="top";
+    S.narration.split("\n").forEach((ln,i)=>ctx.fillText(ln,26,22+i*20));ctx.restore();}
+}
+
+// ---- tutorial (manual Next) ---------------------------------------------
+const STEPS=[
+  {n:"A number is just a length along a line.  Here is 3.", big:"3",       W:3,H:0,y:0, btn:"Next →"},
+  {n:"Now lift that length into a second dimension.",       big:"3",       W:3,H:0,y:1, btn:"Next →"},
+  {n:"Sweep 3 across itself — width 3, height 3.",          big:"3 × 3",   W:3,H:3,y:1, btn:"Next →"},
+  {n:"Count the unit cells inside: nine.  That is 3 squared.", big:"3 × 3 = 9", W:3,H:3,y:1, btn:"Next →"},
+  {n:"Squaring turns a length into a square.\nNow try it yourself →", big:"3² = 9", W:3,H:3,y:1, btn:"Start exploring →"},
+];
+function applyStep(){
+  const s=STEPS[S.step];
+  S.narration=s.n;S.big=s.big;set(s.W,s.H,s.y,1);
+  nextBtn.innerHTML=s.btn;
+  stepDots.querySelectorAll("i").forEach((d,i)=>d.classList.toggle("on",i===S.step));
+}
+function markDiscovered(){try{localStorage.setItem("mathviz.squares.done","1");}catch(e){}}
+function nextStep(){
+  if(S.step>=STEPS.length-1){ markDiscovered(); setMode("multiply"); return; }   // exit → interactive
+  S.step++; applyStep();
+}
+function startTutorial(){
+  S.mode="tutorial";S.step=0;S.cur={Wc:0,Hc:0,yaxis:0,label:0};
+  applyStep();syncUI();
+}
+
+// ---- interactive modes ---------------------------------------------------
+function applyMultiply(){
+  if(S.lock)S.b=S.a;
+  set(S.a,S.b,1,1);
+  S.big=`${S.a} × ${S.b} = ${S.a*S.b}`;
+  S.narration=S.lock?"SQUARE (locked) — drag a handle; a and b move together."
+                    :"MULTIPLY — drag the x-handle (a) and y-handle (b).";
+}
+function applyRoot(){
+  const s=Math.sqrt(S.N);
+  const nice=Math.abs(s-Math.round(s))<1e-9?String(Math.round(s)):s.toFixed(3);
+  areaBig.innerHTML=`Area = ${S.N}:&nbsp; A × A = ${S.N}`
+                   +`<br><span class="side">A = ${nice}</span>`;
+  if(S.collapsed){ set(s,0,1,1); S.big=`√${S.N} = ${nice}`;
+    S.narration="Collapsed to one dimension — the side that made the area is √N.";
+    collapseBtn.innerHTML="Lift&nbsp;↑";
+  }else{ set(s,s,1,1); S.big=`area = ${S.N}`;
+    S.narration="Drag the corner along the diagonal to set the area N.";
+    collapseBtn.innerHTML="Collapse&nbsp;↓";
+  }
+}
+function setMode(m){
+  S.mode=m;
+  if(m==="tutorial"){startTutorial();return;}
+  if(m==="multiply"){ S.collapsed=false; applyMultiply(); hintEl.style.opacity=1; }
+  if(m==="root"){ S.collapsed=false; applyRoot(); hintEl.style.opacity=1; }
+  syncUI();
+}
+function toggleLock(){
+  S.lock=!S.lock;
+  lockBtn.classList.toggle("on",S.lock);
+  lockBtn.innerHTML=S.lock?"▣&nbsp; Lock square (a = b): ON":"▢&nbsp; Lock square (a = b): OFF";
+  applyMultiply(); buildExamples();
+}
+function toggleCollapse(){ if(S.mode!=="root")return; S.collapsed=!S.collapsed; markDiscovered(); applyRoot(); }
+
+// ---- UI ------------------------------------------------------------------
+const tutCenter=document.getElementById("tutCenter"),
+      lockBtn=document.getElementById("lockBtn"),
+      rootCenter=document.getElementById("rootCenter"),
+      nextBtn=document.getElementById("nextBtn"),
+      stepDots=document.getElementById("stepDots"),
+      areaBig=document.getElementById("areaBig"),
+      collapseBtn=document.getElementById("collapseBtn"),
+      examplesEl=document.getElementById("examples");
+
+STEPS.forEach(()=>stepDots.insertAdjacentHTML("beforeend","<i></i>"));
+nextBtn.addEventListener("click",nextStep);
+lockBtn.addEventListener("click",toggleLock);
+collapseBtn.addEventListener("click",toggleCollapse);
+document.querySelectorAll("button.mode[data-mode]").forEach(b=>
+  b.addEventListener("click",()=>setMode(b.dataset.mode)));
+
+function syncUI(){
+  document.querySelectorAll("button.mode[data-mode]").forEach(b=>
+    b.classList.toggle("active",b.dataset.mode===S.mode));
+  tutCenter.classList.toggle("hidden",S.mode!=="tutorial");
+  lockBtn.classList.toggle("hidden",S.mode!=="multiply");
+  rootCenter.classList.toggle("hidden",S.mode!=="root");
+  hintEl.style.opacity=S.mode==="tutorial"?0:1;
+  buildExamples();
+}
+function buildExamples(){
+  examplesEl.innerHTML="";
+  if(S.mode==="multiply"){
+    const s=document.createElement("span");
+    s.textContent="examples:";examplesEl.appendChild(s);
+    if(S.lock) [3,5,7,9].forEach(v=>addEx(`${v}²`,()=>{S.a=v;S.b=v;applyMultiply();}));
+    else [[3,4],[6,7],[8,8],[2,9]].forEach(([a,b])=>addEx(`${a}×${b}`,()=>{S.a=a;S.b=b;applyMultiply();}));
+  } else if(S.mode==="root"){
+    const s=document.createElement("span");
+    s.textContent="perfect squares:";examplesEl.appendChild(s);
+    [16,25,49,64,100].forEach(v=>addEx(`√${v}`,()=>{S.N=v;S.collapsed=false;applyRoot();}));
+  }
+}
+function addEx(t,fn){const b=document.createElement("button");b.className="ex";b.innerHTML=t;b.onclick=fn;examplesEl.appendChild(b);}
+
+// ---- dragging handles on the axes / diagonal -----------------------------
+function pointerWorld(ev){
+  const r=cv.getBoundingClientRect();
+  return {x:(ev.clientX-r.left-VX)/SCALE, y:(VY-(ev.clientY-r.top))/SCALE};
+}
+const dist=(p,x,y)=>Math.hypot(p.x-x,p.y-y);
+cv.addEventListener("pointerdown",ev=>{
+  if(S.mode==="tutorial")return;
+  const p=pointerWorld(ev),{Wc,Hc}=S.cur;
+  if(S.mode==="root"){
+    if(dist(p,Wc,Hc)<1.6){S.drag="diag";cv.setPointerCapture(ev.pointerId);dragMove(ev);}
+    return;
+  }
+  // multiply: pick nearest handle
+  const dC=dist(p,Wc,Hc), dX=dist(p,Wc,0), dY=dist(p,0,Hc);
+  const m=Math.min(dC,dX,dY);
+  if(m>1.2)return;
+  S.drag = (m===dC)?"both":(m===dX)?"x":"y";
+  cv.setPointerCapture(ev.pointerId);dragMove(ev);
+});
+cv.addEventListener("pointermove",ev=>{if(S.drag)dragMove(ev);});
+cv.addEventListener("pointerup",()=>{S.drag=null;});
+function dragMove(ev){
+  const p=pointerWorld(ev);
+  if(S.drag==="diag"){
+    let s=Math.max(1,Math.min(10,(p.x+p.y)/2));
+    S.N=clampi(s*s,1,100);S.collapsed=false;applyRoot();return;
+  }
+  if(S.drag==="x"||S.drag==="both") S.a=clampi(p.x,1,10);
+  if(S.drag==="y"||S.drag==="both") S.b=clampi(p.y,1,10);
+  if(S.lock){ const v=(S.drag==="y")?S.b:S.a; S.a=v;S.b=v; }
+  applyMultiply();
+}
+
+// keyboard
+window.addEventListener("keydown",e=>{
+  if(e.key==="1")setMode("tutorial");
+  else if(e.key==="2")setMode("multiply");
+  else if(e.key==="3")setMode("root");
+  else if(e.key===" "){ if(S.mode==="tutorial")nextStep(); else if(S.mode==="root")toggleCollapse(); e.preventDefault(); }
+  else if(e.key==="l"&&S.mode==="multiply")toggleLock();
+});
+
+// ---- loop ----------------------------------------------------------------
+function loop(now){
+  const dt=Math.min(0.05,(now-S.lastT)/1000);S.lastT=now;
+  for(const k in S.cur)S.cur[k]=ease(S.cur[k],S.tgt[k]);
+  draw();requestAnimationFrame(loop);
+}
+resize();startTutorial();requestAnimationFrame(loop);
+</script>
+</body>
+</html>

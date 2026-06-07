@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Pythagoras · a² + b² = c²</title>
+<style>
+  :root{--bg:#14141d;--panel:#1a1a26;--ink:#b9b1f0;--sub:#8f87c9;--accent:#9d8bff;
+    --btn:#23233a;--btnhi:#33335a;--line:#2b2b45;}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:#e9e6ff;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;}
+  #wrap{display:flex;flex-direction:column;height:100%;}
+  #stage{position:relative;flex:1;min-height:0;}
+  canvas{display:block;width:100%;height:100%;touch-action:none;}
+  #hint{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);font-size:12px;
+    color:var(--sub);opacity:0;transition:opacity .4s;pointer-events:none;
+    background:rgba(20,20,29,.6);padding:3px 10px;border-radius:6px;}
+  #back{position:absolute;top:12px;left:14px;color:var(--sub);font-size:12px;text-decoration:none;
+    border:1px solid var(--line);border-radius:7px;padding:5px 10px;background:rgba(20,20,29,.6);}
+  #back:hover{color:#fff;border-color:var(--accent);}
+  #panel{padding:12px 16px 16px;background:var(--bg);border-top:1px solid var(--line);}
+  .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:7px 0;}
+  .center{justify-content:center;min-height:52px;}
+  #center{display:flex;align-items:center;justify-content:center;gap:18px;min-height:58px;}
+  .cbtn{background:linear-gradient(180deg,#4636a0,#3a2f7a);color:#fff;border:1px solid var(--accent);
+    border-radius:10px;padding:13px 26px;font:inherit;font-size:15px;font-weight:bold;cursor:pointer;
+    box-shadow:0 0 16px rgba(157,139,255,.45);transition:.15s;}
+  .cbtn:hover{filter:brightness(1.12);}
+  #eqBig{font-size:20px;font-weight:bold;color:#fff;text-shadow:0 0 14px rgba(157,139,255,.55);}
+  #eqBig .a{color:#9d8bff} #eqBig .b{color:#5ed3b6} #eqBig .c{color:#e6b15e}
+  #formula{position:absolute;top:12px;left:50%;transform:translateX(-50%);
+    font-size:19px;font-weight:bold;letter-spacing:.5px;pointer-events:none;
+    padding:6px 16px;border-radius:10px;background:rgba(20,20,29,.62);
+    border:1px solid var(--line);text-shadow:0 0 12px rgba(157,139,255,.45);}
+  #formula .a{color:#9d8bff} #formula .b{color:#5ed3b6} #formula .c{color:#e6b15e}
+  #formNum{color:var(--sub);font-weight:normal;font-size:14px;margin-left:10px;}
+  #stepDots{display:flex;gap:7px;}
+  #stepDots i{width:8px;height:8px;border-radius:50%;background:#33335a;display:block;}
+  #stepDots i.on{background:var(--accent);box-shadow:0 0 8px var(--accent);}
+  button.mode{background:var(--btn);color:#e9e6ff;border:1px solid var(--line);border-radius:8px;
+    padding:9px 16px;font:inherit;font-size:13px;cursor:pointer;transition:.15s;}
+  button.mode:hover{background:var(--btnhi);}
+  button.mode.active{background:#3a2f7a;border-color:var(--accent);color:#fff;box-shadow:0 0 12px rgba(157,139,255,.45);}
+  .examples{justify-content:center;min-height:30px;}
+  .examples span{color:var(--sub);font-size:12px;margin-right:4px;}
+  button.ex{background:transparent;border:1px solid var(--line);color:var(--ink);border-radius:6px;
+    padding:5px 11px;font:inherit;font-size:12px;cursor:pointer;}
+  button.ex:hover{border-color:var(--accent);color:#fff;}
+  .hidden{display:none !important;}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="c"></canvas>
+    <a id="back" href="index.html">← all visualisations</a>
+    <div id="formula"><span class="c">c²</span> = <span class="a">a²</span> + <span class="b">b²</span><span id="formNum"></span></div>
+    <div id="hint">drag the dots on the legs to change a and b</div>
+  </div>
+  <div id="panel">
+    <div id="center">
+      <div id="tutCenter" class="hidden" style="display:flex;align-items:center;gap:18px;">
+        <button id="prevBtn" class="mode">← Back</button>
+        <div id="stepDots"></div><button id="nextBtn" class="cbtn">Next →</button>
+      </div>
+      <div id="statCenter" class="hidden" style="display:flex;align-items:center;gap:18px;">
+        <span id="eqBig"></span>
+        <button id="morphBtn" class="cbtn hidden">Rearrange → a²+b²</button>
+      </div>
+    </div>
+    <div class="row examples" id="examples"></div>
+    <div class="row center">
+      <button class="mode active" data-mode="tutorial">Tutorial</button>
+      <button class="mode" data-mode="explore">Explore</button>
+      <button class="mode" data-mode="proof">Proof</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const cv=document.getElementById("c"),ctx=cv.getContext("2d"),hintEl=document.getElementById("hint");
+const COL={panel:"#1a1a26",edge:"#bdb1ff",dot:"#fff",dotGlow:"#d6ccff",ink:"#b9b1f0",sub:"#9a91d6",title:"#fff",
+  a:"#9d8bff",aF:"rgba(157,139,255,.30)", b:"#5ed3b6",bF:"rgba(94,211,182,.26)",
+  c:"#e6b15e",cF:"rgba(230,177,94,.26)", knob:"#9d8bff"};
+const D=Math.PI/2, easeK=0.16, clampi=(v,lo,hi)=>Math.max(lo,Math.min(hi,Math.round(v)));
+const ease=(c,t)=>c+(t-c)*easeK, lerp=(p,q,t)=>p+(q-p)*t;
+
+// eased scalars: view, trans (0 explore-frame → 1 proof-frame), proofP (A→B rearrange),
+//                legR (leg squares reveal), hypR (hyp square reveal)
+const S={mode:"tutorial",a:3,b:4,
+  view:{scale:30,ox:300,oy:300}, vtgt:{scale:30,ox:300,oy:300},
+  trans:0,transT:0, proofP:0,proofT:0, legR:0,legRT:0, hypR:0,hypRT:0,
+  step:0, drag:null, narration:"", big:"", lastT:performance.now()};
+
+// ---- view ----------------------------------------------------------------
+let W,H;
+function resize(){const dpr=Math.min(window.devicePixelRatio||1,2);W=cv.clientWidth;H=cv.clientHeight;
+  cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);}
+window.addEventListener("resize",resize);
+const px=x=>S.view.ox+x*S.view.scale, py=y=>S.view.oy-y*S.view.scale;
+function fitTo(x0,y0,x1,y1){const m=82;
+  const s=Math.min((W-2*m)/Math.max(0.5,x1-x0),(H-2*m)/Math.max(0.5,y1-y0));
+  S.vtgt.scale=s; S.vtgt.ox=W/2-((x0+x1)/2)*s; S.vtgt.oy=H/2+((y0+y1)/2)*s;}
+
+// ---- drawing helpers -----------------------------------------------------
+function gline(ax,ay,bx,by,color,lw,blur,alpha){ctx.save();ctx.globalAlpha=alpha==null?1:alpha;
+  ctx.strokeStyle=color;ctx.lineWidth=lw;ctx.lineCap="round";ctx.shadowColor=color;
+  ctx.shadowBlur=blur==null?8:blur;ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(bx,by);ctx.stroke();ctx.restore();}
+const seg=(A,B,color,lw,blur,alpha)=>gline(px(A[0]),py(A[1]),px(B[0]),py(B[1]),color,lw,blur,alpha);
+function fillPoly(pts,fill,edge,lw,alpha){ctx.save();ctx.globalAlpha=alpha==null?1:alpha;ctx.beginPath();
+  pts.forEach((p,i)=>{const x=px(p[0]),y=py(p[1]);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.closePath();
+  if(fill){ctx.fillStyle=fill;ctx.fill();}
+  if(edge){ctx.strokeStyle=edge;ctx.lineWidth=lw||2;ctx.lineJoin="round";ctx.shadowColor=edge;ctx.shadowBlur=8;ctx.stroke();}
+  ctx.restore();}
+function gridFace(O,U,V,nu,nv,color,alpha){
+  for(let i=0;i<=nu;i++){const A=[O[0]+U[0]*i/nu,O[1]+U[1]*i/nu];seg(A,[A[0]+V[0],A[1]+V[1]],color,1,2,0.4*alpha);}
+  for(let j=0;j<=nv;j++){const A=[O[0]+V[0]*j/nv,O[1]+V[1]*j/nv];seg(A,[A[0]+U[0],A[1]+U[1]],color,1,2,0.4*alpha);}}
+function wdot(x,y,r,alpha){ctx.save();ctx.globalAlpha=alpha==null?1:alpha;ctx.shadowColor=COL.dotGlow;
+  ctx.shadowBlur=22;ctx.fillStyle=COL.dot;ctx.beginPath();ctx.arc(px(x),py(y),r,0,7);ctx.fill();ctx.restore();}
+function wknob(x,y,label,alpha){const sx=px(x),sy=py(y);ctx.save();ctx.globalAlpha=alpha;ctx.fillStyle=COL.knob;
+  ctx.shadowColor=COL.knob;ctx.shadowBlur=15;ctx.beginPath();ctx.arc(sx,sy,8,0,7);ctx.fill();ctx.shadowBlur=0;
+  ctx.globalAlpha=.6*alpha;ctx.lineWidth=1.5;ctx.strokeStyle="#fff";ctx.stroke();ctx.restore();
+  ctx.save();ctx.globalAlpha=alpha;ctx.fillStyle="#fff";ctx.font="bold 12px ui-monospace,monospace";
+  ctx.textAlign="center";ctx.fillText(label,sx,sy-15);ctx.restore();}
+function wtext(x,y,t,color,size,weight,alpha){ctx.save();ctx.globalAlpha=alpha==null?1:alpha;ctx.fillStyle=color;
+  ctx.font=`${weight||"normal"} ${size||13}px ui-monospace,monospace`;ctx.textAlign="center";
+  ctx.textBaseline="middle";ctx.fillText(t,px(x),py(y));ctx.restore();}
+const rot=(p,th)=>{const c=Math.cos(th),s=Math.sin(th);return [p[0]*c-p[1]*s,p[0]*s+p[1]*c];};
+const tri=(theta,tx,ty,a,b)=>[[0,0],[a,0],[0,b]].map(p=>{const r=rot(p,theta);return [r[0]+tx,r[1]+ty];});
+
+// ---- one continuous scene (explore ⇄ proof) ------------------------------
+function drawScene(){
+  const a=S.a,b=S.b,L=a+b,c=Math.hypot(a,b);
+  const tr=S.trans, pP=S.proofP, legA=(1-tr)*S.legR, cA=(1-tr*pP)*S.hypR, pAB=tr*pP;
+  const isTriple=Math.abs(c-Math.round(c))<1e-9, ci=Math.round(c);
+
+  // view: frame only what is actually on screen, so each phase reads cleanly.
+  // up-right extent grows once the hyp square or the (a+b)² box appears;
+  // left/down extent only opens up when the explore leg-squares are showing.
+  const upR=Math.max(S.hypR,tr), legShown=S.legR*(1-tr);
+  fitTo(lerp(-0.7,-b-0.8,legShown), lerp(-0.7,-a-0.8,legShown),
+        lerp(a+0.7,L+0.7,upR),      lerp(b+0.7,L+0.7,upR));
+
+  // outer (a+b)² box (proof frame)
+  if(tr>0.01) fillPoly([[0,0],[L,0],[L,L],[0,L]],`rgba(157,139,255,${0.05*tr})`,`rgba(189,177,255,${tr})`,2.5);
+
+  // leg squares (explore) — fade out into proof
+  if(legA>0.01){
+    fillPoly([[0,0],[a,0],[a,-a],[0,-a]],COL.aF,COL.a,2,legA); gridFace([0,0],[a,0],[0,-a],a,a,COL.a,legA);
+    fillPoly([[0,0],[0,b],[-b,b],[-b,0]],COL.bF,COL.b,2,legA); gridFace([0,0],[0,b],[-b,0],b,b,COL.b,legA);
+    wtext(a/2,-a/2,`a² = ${a*a}`,"#efeaff",14,"bold",legA);
+    wtext(-b/2,b/2,`b² = ${b*b}`,"#eafff8",14,"bold",legA);
+  }
+
+  // the c² square — Explore's hypotenuse square == proof's central tilted square
+  if(cA>0.01){
+    const hSq=[[a,0],[a+b,a],[b,a+b],[0,b]];
+    fillPoly(hSq,COL.cF,COL.c,2,cA);
+    if(isTriple) gridFace([a,0],[-a,b],[b,a],ci,ci,COL.c,cA);
+    wtext(L/2,L/2,`c² = ${Math.round(c*c)}`,"#fff3e0",14,"bold",cA);
+  }
+
+  // proof end-state squares a² (top-left) & b² (bottom-right) — fade in on rearrange
+  if(pAB>0.01){
+    fillPoly([[0,b],[a,b],[a,L],[0,L]],COL.aF,COL.a,2,pAB); gridFace([0,b],[a,0],[0,a],a,a,COL.a,pAB);
+    fillPoly([[a,0],[L,0],[L,b],[a,b]],COL.bF,COL.b,2,pAB); gridFace([a,0],[b,0],[0,b],b,b,COL.b,pAB);
+    wtext(a/2,b+a/2,`a² = ${a*a}`,"#efeaff",14,"bold",pAB);
+    wtext(a+b/2,b/2,`b² = ${b*b}`,"#eafff8",14,"bold",pAB);
+  }
+
+  // the four triangles. #0 is the original (always shown); #1-3 are copies that
+  // rotate out from it (trans) to wrap the c² square, then slide A→B (proofP).
+  const At=[[0,0],[L,0],[L,L],[0,L]];   // config-A translations  (θ = i·90°)
+  const Bt=[[0,0],[L,b],[a,b],[a,L]];   // config-B translations
+  for(let i=0;i<4;i++){
+    const theta=lerp(0,i*D,tr);
+    const ax=lerp(0,At[i][0],tr), ay=lerp(0,At[i][1],tr);
+    const tx=lerp(ax,Bt[i][0],pP), ty=lerp(ay,Bt[i][1],pP);
+    // open outlines (no fill) so each triangle's legs stay visible the whole time
+    const edgeA=i===0?1:tr;
+    if(edgeA>0.02)
+      fillPoly(tri(theta,tx,ty,a,b),null,`rgba(207,198,255,${edgeA})`,2);
+  }
+
+  // explore-only: side labels, handles, corner dots (fade with 1-tr)
+  const le=1-tr;
+  if(le>0.02){
+    wtext(a/2,0.55,`a=${a}`,COL.a,12,"bold",le);
+    wtext(-0.55,b/2,`b=${b}`,COL.b,12,"bold",le);
+    wtext(a/2+0.5,b/2+0.5,`c=${isTriple?ci:c.toFixed(2)}`,COL.c,12,"bold",le);
+    wdot(a,0,5,le); wdot(0,b,5,le);
+    if(S.mode==="explore"){ wknob(a,0,"a="+a,le); wknob(0,b,"b="+b,le); }
+  }
+}
+
+function draw(){
+  ctx.clearRect(0,0,W,H);ctx.fillStyle=COL.panel;ctx.fillRect(0,0,W,H);
+  drawScene();
+  if(S.big){ctx.save();ctx.fillStyle=COL.title;ctx.font="bold 26px ui-monospace,monospace";
+    ctx.textAlign="right";ctx.textBaseline="top";ctx.shadowColor="rgba(157,139,255,.6)";ctx.shadowBlur=16;
+    ctx.fillText(S.big,W-24,20);ctx.restore();}
+  if(S.narration){ctx.save();ctx.fillStyle=COL.sub;ctx.font="italic 14px ui-monospace,monospace";
+    ctx.textAlign="left";ctx.textBaseline="top";
+    S.narration.split("\n").forEach((l,i)=>ctx.fillText(l,20,52+i*20));ctx.restore();}
+}
+
+// ---- tutorial ------------------------------------------------------------
+const STEPS=[
+  {n:"Here is a right triangle.  The two short sides (legs) are a = 3 and b = 4;\nthe long side, opposite the right angle, is the hypotenuse c.",
+   big:"a=3 , b=4", leg:0,hyp:0,tr:0,pf:0},
+  {n:"Draw a square on the hypotenuse.  Its area is c² — the quantity\nwe want to pin down.",
+   big:"c²", leg:0,hyp:1,tr:0,pf:0},
+  {n:"Now take the very same triangle, three more copies of it,\nand fit them snugly around that square…",
+   big:"4 copies", leg:0,hyp:1,tr:1,pf:0},
+  {n:"…they lock together into one big (a+b) × (a+b) square:\nfour triangles surrounding the tilted c².",
+   big:"(a+b)²", leg:0,hyp:1,tr:1,pf:0},
+  {n:"Keep the big square fixed and slide the same four triangles\ninto two corners instead…",
+   big:"slide →", leg:0,hyp:1,tr:1,pf:1},
+  {n:"…the c² gap reshapes into a square on each leg: a² and b².\nSame box, same four triangles → a² + b² = c².   ∎   Now try it →",
+   big:"a²+b² = c²", leg:0,hyp:1,tr:1,pf:1},
+];
+function applyStep(){const s=STEPS[S.step];S.a=3;S.b=4;S.narration=s.n;S.big=s.big;
+  S.transT=s.tr;S.proofT=s.pf;S.legRT=s.leg;S.hypRT=s.hyp;
+  nextBtn.innerHTML=(S.step>=STEPS.length-1)?"Start exploring →":"Next →";
+  prevBtn.style.visibility=(S.step<=0)?"hidden":"visible";
+  stepDots.querySelectorAll("i").forEach((d,i)=>d.classList.toggle("on",i===S.step));updateFormula();}
+function nextStep(){if(S.step>=STEPS.length-1){markDiscovered();setMode("explore");return;}S.step++;applyStep();}
+function prevStep(){if(S.step<=0)return;S.step--;applyStep();}
+function startTutorial(){S.mode="tutorial";S.step=0;applyStep();syncUI();}
+function markDiscovered(){try{localStorage.setItem("mathviz.pythagoras.done","1");}catch(e){}}
+
+// ---- modes ---------------------------------------------------------------
+function eqHTML(){const a=S.a,b=S.b,c=Math.hypot(a,b);
+  const cc=Math.round(a*a+b*b), cs=(Math.abs(c-Math.round(c))<1e-9)?String(Math.round(c)):c.toFixed(3);
+  return `<span class="a">${a*a}</span> + <span class="b">${b*b}</span> = <span class="c">${cc}</span>`
+        +`&nbsp;&nbsp;( c = ${cs} )`;}
+function updateFormula(){const a=S.a,b=S.b,c=Math.hypot(a,b);
+  const cc=Math.round(a*a+b*b), cs=(Math.abs(c-Math.round(c))<1e-9)?String(Math.round(c)):c.toFixed(2);
+  document.getElementById("formNum").innerHTML=`&nbsp;&nbsp;${cc} = ${a*a} + ${b*b}&nbsp;&nbsp;( c = ${cs} )`;}
+function refresh(){eqBig.innerHTML=eqHTML();updateFormula();}
+function setMode(m){S.mode=m;
+  if(m==="tutorial"){startTutorial();return;}
+  S.legRT=1;S.hypRT=1;
+  if(m==="explore"){S.narration="EXPLORE — drag the dots on the legs. The squares update live.";
+    S.big="";S.transT=0;S.proofT=0;}
+  if(m==="proof"){S.narration="PROOF — 4 copies of the triangle wrap the c² square to fill an (a+b)² box.";
+    S.big="";S.transT=1;S.proofT=0;}
+  refresh();hintEl.style.opacity=1;syncUI();}
+function toggleMorph(){S.proofT=S.proofT>0.5?0:1;
+  morphBtn.innerHTML=S.proofT>0.5?"Rearrange → c²":"Rearrange → a²+b²";markDiscovered();}
+
+// ---- UI ------------------------------------------------------------------
+const tutCenter=document.getElementById("tutCenter"),statCenter=document.getElementById("statCenter"),
+  nextBtn=document.getElementById("nextBtn"),prevBtn=document.getElementById("prevBtn"),stepDots=document.getElementById("stepDots"),
+  eqBig=document.getElementById("eqBig"),morphBtn=document.getElementById("morphBtn"),
+  examplesEl=document.getElementById("examples");
+STEPS.forEach(()=>stepDots.insertAdjacentHTML("beforeend","<i></i>"));
+nextBtn.onclick=nextStep;prevBtn.onclick=prevStep;morphBtn.onclick=toggleMorph;
+document.querySelectorAll("button.mode[data-mode]").forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
+function syncUI(){document.querySelectorAll("button.mode[data-mode]").forEach(b=>b.classList.toggle("active",b.dataset.mode===S.mode));
+  tutCenter.classList.toggle("hidden",S.mode!=="tutorial");
+  statCenter.classList.toggle("hidden",S.mode==="tutorial");
+  morphBtn.classList.toggle("hidden",S.mode!=="proof");
+  if(S.mode==="proof")morphBtn.innerHTML=S.proofT>0.5?"Rearrange → c²":"Rearrange → a²+b²";
+  hintEl.textContent=S.mode==="proof"?"press Rearrange to slide the triangles · switch to Explore to see the build-up":
+    "drag the dots on the legs to change a and b";
+  hintEl.style.opacity=S.mode==="tutorial"?0:1;buildExamples();refresh();}
+function buildExamples(){examplesEl.innerHTML="";if(S.mode==="tutorial")return;
+  const s=document.createElement("span");s.textContent="triples:";examplesEl.appendChild(s);
+  [[3,4],[6,8],[5,12],[8,6],[9,12]].forEach(([a,b])=>addEx(`${a}-${b}-${Math.round(Math.hypot(a,b))}`,
+    ()=>{S.a=a;S.b=b;refresh();}));}
+function addEx(t,fn){const x=document.createElement("button");x.className="ex";x.textContent=t;x.onclick=fn;examplesEl.appendChild(x);}
+
+// ---- drag legs (explore) -------------------------------------------------
+function ptr(ev){const r=cv.getBoundingClientRect();return {x:ev.clientX-r.left,y:ev.clientY-r.top};}
+function world(p){return [(p.x-S.view.ox)/S.view.scale,(S.view.oy-p.y)/S.view.scale];}
+cv.addEventListener("pointerdown",ev=>{if(S.mode!=="explore")return;const p=ptr(ev);
+  const dA=Math.hypot(p.x-px(S.a),p.y-py(0)), dB=Math.hypot(p.x-px(0),p.y-py(S.b));
+  if(Math.min(dA,dB)<24){S.drag=dA<dB?"a":"b";cv.setPointerCapture(ev.pointerId);dragMove(ev);}});
+cv.addEventListener("pointermove",ev=>{if(S.drag)dragMove(ev);});
+cv.addEventListener("pointerup",()=>{S.drag=null;});
+function dragMove(ev){const w=world(ptr(ev));
+  if(S.drag==="a")S.a=clampi(w[0],1,12); else S.b=clampi(w[1],1,12); refresh();}
+
+window.addEventListener("keydown",e=>{if(e.key==="1")setMode("tutorial");else if(e.key==="2")setMode("explore");
+  else if(e.key==="3")setMode("proof");
+  else if(e.key===" "){if(S.mode==="tutorial")nextStep();else if(S.mode==="proof")toggleMorph();e.preventDefault();}
+  else if(e.key==="ArrowRight"){if(S.mode==="tutorial"){nextStep();e.preventDefault();}}
+  else if(e.key==="ArrowLeft"){if(S.mode==="tutorial"){prevStep();e.preventDefault();}}});
+
+function loop(now){S.lastT=now;
+  for(const k in S.view)S.view[k]=ease(S.view[k],S.vtgt[k]);
+  S.trans=ease(S.trans,S.transT); S.proofP=ease(S.proofP,S.proofT);
+  S.legR=ease(S.legR,S.legRT); S.hypR=ease(S.hypR,S.hypRT);
+  draw();requestAnimationFrame(loop);}
+resize();startTutorial();requestAnimationFrame(loop);
+</script>
+</body>
+</html>

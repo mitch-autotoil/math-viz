@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Cubes → Cube Roots</title>
+<style>
+  :root{
+    --bg:#14141d; --panel:#1a1a26; --ink:#b9b1f0; --sub:#8f87c9;
+    --accent:#9d8bff; --btn:#23233a; --btnhi:#33335a; --line:#2b2b45;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:#e9e6ff;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;}
+  #wrap{display:flex;flex-direction:column;height:100%;}
+  #stage{position:relative;flex:1;min-height:0;}
+  canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab;}
+  canvas.grabbing{cursor:grabbing;}
+  #hint{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);
+    font-size:12px;color:var(--sub);opacity:0;transition:opacity .4s;
+    pointer-events:none;background:rgba(20,20,29,.6);padding:3px 10px;border-radius:6px;}
+  #back{position:absolute;top:12px;left:14px;color:var(--sub);font-size:12px;
+    text-decoration:none;border:1px solid var(--line);border-radius:7px;padding:5px 10px;
+    background:rgba(20,20,29,.6);}
+  #back:hover{color:#fff;border-color:var(--accent);}
+  #panel{padding:12px 16px 16px;background:var(--bg);border-top:1px solid var(--line);}
+  .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:7px 0;}
+  .center{justify-content:center;min-height:52px;}
+  #center{display:flex;align-items:center;justify-content:center;gap:18px;min-height:58px;}
+  .cbtn{background:linear-gradient(180deg,#4636a0,#3a2f7a);color:#fff;
+    border:1px solid var(--accent);border-radius:10px;padding:13px 28px;
+    font:inherit;font-size:16px;font-weight:bold;cursor:pointer;
+    box-shadow:0 0 16px rgba(157,139,255,.45);transition:.15s;}
+  .cbtn:hover{filter:brightness(1.12);}
+  #areaBig{font-size:19px;font-weight:bold;color:#fff;line-height:1.35;
+    text-shadow:0 0 14px rgba(157,139,255,.6);min-width:250px;text-align:right;}
+  #areaBig .side{font-size:16px;color:var(--accent);font-weight:bold;}
+  .toggle{background:var(--btn);border:1px solid var(--line);border-radius:10px;
+    color:#e9e6ff;padding:11px 20px;font:inherit;font-size:14px;cursor:pointer;}
+  .toggle.on{border-color:var(--accent);background:#2f2760;box-shadow:0 0 12px rgba(157,139,255,.35);}
+  #stepDots{display:flex;gap:7px;}
+  #stepDots i{width:8px;height:8px;border-radius:50%;background:#33335a;display:block;}
+  #stepDots i.on{background:var(--accent);box-shadow:0 0 8px var(--accent);}
+  button.mode{background:var(--btn);color:#e9e6ff;border:1px solid var(--line);
+    border-radius:8px;padding:9px 16px;font:inherit;font-size:13px;cursor:pointer;transition:.15s;}
+  button.mode:hover{background:var(--btnhi);}
+  button.mode.active{background:#3a2f7a;border-color:var(--accent);color:#fff;box-shadow:0 0 12px rgba(157,139,255,.45);}
+  .examples{justify-content:center;min-height:30px;}
+  .examples span{color:var(--sub);font-size:12px;margin-right:4px;}
+  button.ex{background:transparent;border:1px solid var(--line);color:var(--ink);
+    border-radius:6px;padding:5px 11px;font:inherit;font-size:12px;cursor:pointer;}
+  button.ex:hover{border-color:var(--accent);color:#fff;}
+  .hidden{display:none !important;}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="c"></canvas>
+    <a id="back" href="index.html">← all visualisations</a>
+    <div id="hint">drag empty space to orbit · drag the axis handles to resize</div>
+  </div>
+
+  <div id="panel">
+    <div id="center">
+      <div id="tutCenter" class="hidden" style="display:flex;align-items:center;gap:18px;">
+        <div id="stepDots"></div>
+        <button id="nextBtn" class="cbtn">Next →</button>
+      </div>
+      <button id="lockBtn" class="toggle on hidden">▣&nbsp; Lock cube (a = b = c): ON</button>
+      <div id="rootCenter" class="hidden" style="display:flex;align-items:center;gap:18px;">
+        <span id="areaBig">Volume = 27</span>
+        <button id="collapseBtn" class="cbtn">Collapse&nbsp;↓</button>
+      </div>
+    </div>
+    <div class="row examples" id="examples"></div>
+    <div class="row center">
+      <button class="mode active" data-mode="tutorial">Tutorial</button>
+      <button class="mode" data-mode="multiply">Box&nbsp;a×b×c</button>
+      <button class="mode" data-mode="root">Root&nbsp;∛N</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const cv=document.getElementById("c"), ctx=cv.getContext("2d"), hintEl=document.getElementById("hint");
+const C={panel:"#1a1a26",axis:"#8d82e6",axisHot:"#c8bdff",grid:"#4a4290",
+  fill:"rgba(124,112,216,0.16)",edge:"#bdb1ff",dot:"#ffffff",dotGlow:"#d6ccff",
+  knob:"#9d8bff",ink:"#b9b1f0",title:"#ffffff",sub:"#9a91d6"};
+const LIM=10, easeK=0.20;
+const ease=(c,t)=>c+(t-c)*easeK, clampi=(v,lo,hi)=>Math.max(lo,Math.min(hi,Math.round(v)));
+
+const S={mode:"tutorial",a:3,b:3,c:3,N:27,lock:true,collapsed:false,
+  cur:{Wc:0,Hc:0,Dc:0,yaxis:0,zaxis:0,label:0,yaw:-0.18,pitch:0.16},
+  tgt:{Wc:0,Hc:0,Dc:0,yaxis:0,zaxis:0,label:0,yaw:-0.18,pitch:0.16},
+  narration:"",big:"",step:0,drag:null,last:null,lastT:performance.now()};
+const set=(W,H,D,y,z,l)=>{S.tgt.Wc=W;S.tgt.Hc=H;S.tgt.Dc=D;S.tgt.yaxis=y;S.tgt.zaxis=z;S.tgt.label=l;};
+const view=(yaw,pitch)=>{S.tgt.yaw=yaw;S.tgt.pitch=pitch;};
+
+// ---- view / projection (orthographic) -----------------------------------
+let ORX,ORY,SCALE;
+function resize(){
+  const dpr=Math.min(window.devicePixelRatio||1,2),w=cv.clientWidth,h=cv.clientHeight;
+  cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);
+  SCALE=(Math.min(w,h)-170)/(LIM*1.15);
+  ORX=w*0.40; ORY=h*0.66;
+}
+window.addEventListener("resize",resize);
+function project(x,y,z){
+  const yaw=S.cur.yaw,pitch=S.cur.pitch;
+  const cy=Math.cos(yaw),sy=Math.sin(yaw);
+  let X=x*cy+z*sy, Z=-x*sy+z*cy, Y=y;
+  const cp=Math.cos(pitch),sp=Math.sin(pitch);
+  let Y2=Y*cp-Z*sp, Z2=Y*sp+Z*cp;
+  return {sx:ORX+X*SCALE, sy:ORY-Y2*SCALE, depth:Z2};
+}
+const P=(x,y,z)=>project(x,y,z);
+
+// ---- glow primitives (screen space) -------------------------------------
+function pline(ax,ay,bx,by,color,lw,blur,alpha){
+  ctx.save();ctx.globalAlpha=alpha==null?1:alpha;ctx.strokeStyle=color;ctx.lineWidth=lw;
+  ctx.lineCap="round";ctx.shadowColor=color;ctx.shadowBlur=blur==null?10:blur;
+  ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(bx,by);ctx.stroke();ctx.restore();
+}
+const line3=(A,B,color,lw,blur,alpha)=>{const a=P(...A),b=P(...B);pline(a.sx,a.sy,b.sx,b.sy,color,lw,blur,alpha);};
+function pdot(sx,sy,r){ctx.save();ctx.shadowColor=C.dotGlow;ctx.shadowBlur=26;ctx.fillStyle=C.dot;
+  ctx.beginPath();ctx.arc(sx,sy,r,0,7);ctx.fill();ctx.shadowBlur=12;ctx.fill();ctx.restore();}
+function pknob(sx,sy,label){
+  ctx.save();ctx.fillStyle=C.knob;ctx.shadowColor=C.knob;ctx.shadowBlur=16;
+  ctx.beginPath();ctx.arc(sx,sy,8.5,0,7);ctx.fill();ctx.shadowBlur=0;ctx.globalAlpha=.6;
+  ctx.lineWidth=1.6;ctx.strokeStyle="#fff";ctx.stroke();ctx.restore();
+  if(label){ctx.save();ctx.fillStyle="#fff";ctx.font="bold 12px ui-monospace,monospace";
+    ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(label,sx,sy-18);ctx.restore();}
+}
+function poly(pts,fill){ctx.save();ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p.sx,p.sy):ctx.moveTo(p.sx,p.sy));
+  ctx.closePath();ctx.fillStyle=fill;ctx.fill();ctx.restore();}
+
+function axis(dir,len,reveal,labels){
+  if(reveal<0.02)return;
+  const o=P(0,0,0), e=P(dir[0]*len*reveal,dir[1]*len*reveal,dir[2]*len*reveal);
+  pline(o.sx,o.sy,e.sx,e.sy,C.axis,2.4,10,0.95*reveal);
+  // arrowhead
+  const ang=Math.atan2(e.sy-o.sy,e.sx-o.sx),s=9;
+  ctx.save();ctx.fillStyle=C.axis;ctx.shadowColor=C.axis;ctx.shadowBlur=8;ctx.beginPath();
+  ctx.moveTo(e.sx,e.sy);ctx.lineTo(e.sx-s*Math.cos(ang-0.4),e.sy-s*Math.sin(ang-0.4));
+  ctx.lineTo(e.sx-s*Math.cos(ang+0.4),e.sy-s*Math.sin(ang+0.4));ctx.closePath();ctx.fill();ctx.restore();
+  if(labels&&reveal>0.6){ctx.save();ctx.globalAlpha=(reveal-0.6)/0.4;ctx.fillStyle=C.ink;
+    ctx.font="12px ui-monospace,monospace";ctx.textAlign="center";ctx.textBaseline="middle";
+    for(let i=0;i<=len;i++){const p=P(dir[0]*i,dir[1]*i,dir[2]*i);
+      ctx.fillText(i,p.sx+dir[1]*0-(dir[0]?0:14),p.sy+(dir[0]?16:0)+(dir[2]?10:0));}
+    ctx.restore();}
+}
+
+// ---- scene ---------------------------------------------------------------
+function draw(){
+  const w=cv.clientWidth,h=cv.clientHeight;
+  ctx.clearRect(0,0,w,h);ctx.fillStyle=C.panel;ctx.fillRect(0,0,w,h);
+  const {Wc,Hc,Dc,yaxis,zaxis,label}=S.cur;
+
+  // floor grid on xz-plane
+  ctx.save();
+  for(let i=0;i<=LIM;i++){
+    line3([i,0,0],[i,0,LIM*zaxis],C.panel==null?C.grid:"#241f44",1,3,1);
+    line3([0,0,i*zaxis],[LIM,0,i*zaxis],"#241f44",1,3,1);
+  }
+  ctx.restore();
+
+  // axes
+  axis([1,0,0],LIM,1,true);
+  axis([0,1,0],LIM,yaxis,true);
+  axis([0,0,1],LIM,zaxis,true);
+
+  // ---- the box (faces depth-sorted, grid on outer faces, glowing edges) --
+  const cn=(i,j,k)=>[i?Wc:0,j?Hc:0,k?Dc:0];
+  if(Wc>0.02&&(Hc>0.02||Dc>0.02)){
+    const faces=[
+      {c:[cn(0,0,0),cn(0,1,0),cn(0,1,1),cn(0,0,1)]},
+      {c:[cn(1,0,0),cn(1,1,0),cn(1,1,1),cn(1,0,1)],outer:'x'},
+      {c:[cn(0,0,0),cn(1,0,0),cn(1,0,1),cn(0,0,1)]},
+      {c:[cn(0,1,0),cn(1,1,0),cn(1,1,1),cn(0,1,1)],outer:'y'},
+      {c:[cn(0,0,0),cn(1,0,0),cn(1,1,0),cn(0,1,0)]},
+      {c:[cn(0,0,1),cn(1,0,1),cn(1,1,1),cn(0,1,1)],outer:'z'},
+    ];
+    faces.forEach(f=>{const ps=f.c.map(p=>P(...p));f.pts=ps;f.depth=ps.reduce((s,p)=>s+p.depth,0)/4;});
+    faces.sort((a,b)=>b.depth-a.depth);
+    faces.forEach(f=>{
+      poly(f.pts,C.fill);
+      if(f.outer){ // unit grid on outer faces
+        const g="#6a5fb0";
+        if(f.outer==='x'){for(let j=0;j<=Math.floor(Hc);j++)line3([Wc,j,0],[Wc,j,Dc],g,1,2,.5);
+          for(let k=0;k<=Math.floor(Dc);k++)line3([Wc,0,k],[Wc,Hc,k],g,1,2,.5);}
+        if(f.outer==='y'){for(let i=0;i<=Math.floor(Wc);i++)line3([i,Hc,0],[i,Hc,Dc],g,1,2,.5);
+          for(let k=0;k<=Math.floor(Dc);k++)line3([0,Hc,k],[Wc,Hc,k],g,1,2,.5);}
+        if(f.outer==='z'){for(let i=0;i<=Math.floor(Wc);i++)line3([i,0,Dc],[i,Hc,Dc],g,1,2,.5);
+          for(let j=0;j<=Math.floor(Hc);j++)line3([0,j,Dc],[Wc,j,Dc],g,1,2,.5);}
+      }
+    });
+    // 12 edges
+    const E=[[0,0,0,1,0,0],[0,0,0,0,1,0],[0,0,0,0,0,1],[1,1,1,0,1,1],[1,1,1,1,0,1],[1,1,1,1,1,0],
+      [1,0,0,1,1,0],[1,0,0,1,0,1],[0,1,0,1,1,0],[0,1,0,0,1,1],[0,0,1,1,0,1],[0,0,1,0,1,1]];
+    E.forEach(e=>line3(cn(e[0],e[1],e[2]),cn(e[3],e[4],e[5]),C.edge,2,8,0.9));
+  }
+
+  // bright traveled edges from origin
+  line3([0,0,0],[Wc,0,0],C.axisHot,3,14,1);
+  if(Hc>0.02)line3([0,0,0],[0,Hc,0],C.axisHot,3,14,1);
+  if(Dc>0.02)line3([0,0,0],[0,0,Dc],C.axisHot,3,14,1);
+
+  // handles (multiply only)
+  if(S.mode==="multiply"){
+    let p=P(Wc,0,0);pknob(p.sx,p.sy,"a="+S.a);
+    if(yaxis>0.5){p=P(0,Hc,0);pknob(p.sx,p.sy,"b="+S.b);}
+    if(zaxis>0.5){p=P(0,0,Dc);pknob(p.sx,p.sy,"c="+S.c);}
+  }
+  // far corner dot
+  const corner=P(Wc,Hc,Dc);pdot(corner.sx,corner.sy,8);
+
+  // HUD: big result + narration
+  if(S.big&&label>0.03){ctx.save();ctx.globalAlpha=Math.min(1,label);ctx.fillStyle=C.title;
+    ctx.font="bold 28px ui-monospace,monospace";ctx.textAlign="right";ctx.textBaseline="top";
+    ctx.shadowColor="rgba(157,139,255,.6)";ctx.shadowBlur=18;ctx.fillText(S.big,w-26,20);ctx.restore();}
+  if(S.narration){ctx.save();ctx.fillStyle=C.sub;ctx.font="italic 14px ui-monospace,monospace";
+    ctx.textAlign="left";ctx.textBaseline="top";
+    S.narration.split("\n").forEach((ln,i)=>ctx.fillText(ln,20,52+i*20));ctx.restore();}
+}
+
+// ---- tutorial (manual Next) ---------------------------------------------
+const STEPS=[
+  {n:"You already know lengths and squares.  Start with 3 again.", big:"3", W:3,H:0,D:0,y:0,z:0, yaw:-0.18,pitch:0.16, btn:"Next →"},
+  {n:"3 × 3 = 9 — the square from before.", big:"3 × 3 = 9", W:3,H:3,D:0,y:1,z:0, yaw:-0.18,pitch:0.16, btn:"Next →"},
+  {n:"Now push that square back into depth — a third dimension.", big:"3 × 3 × 3", W:3,H:3,D:3,y:1,z:1, yaw:-0.62,pitch:0.5, btn:"Next →"},
+  {n:"Count the little cubes inside: twenty-seven.  That is 3 cubed.", big:"3 × 3 × 3 = 27", W:3,H:3,D:3,y:1,z:1, yaw:-0.62,pitch:0.5, btn:"Next →"},
+  {n:"Cubing = a square given depth.\nNow try it yourself →", big:"3³ = 27", W:3,H:3,D:3,y:1,z:1, yaw:-0.62,pitch:0.5, btn:"Start exploring →"},
+];
+function applyStep(){const s=STEPS[S.step];S.narration=s.n;S.big=s.big;
+  set(s.W,s.H,s.D,s.y,s.z,1);view(s.yaw,s.pitch);nextBtn.innerHTML=s.btn;
+  stepDots.querySelectorAll("i").forEach((d,i)=>d.classList.toggle("on",i===S.step));}
+function nextStep(){ if(S.step>=STEPS.length-1){markDiscovered();setMode("multiply");return;}
+  S.step++;applyStep(); }
+function startTutorial(){S.mode="tutorial";S.step=0;
+  S.cur.Wc=0;S.cur.Hc=0;S.cur.Dc=0;S.cur.yaxis=0;S.cur.zaxis=0;applyStep();syncUI();}
+function markDiscovered(){try{localStorage.setItem("mathviz.cubes.done","1");}catch(e){}}
+
+// ---- interactive ---------------------------------------------------------
+function applyMultiply(){ if(S.lock)S.b=S.c=S.a;
+  set(S.a,S.b,S.c,1,1,1);view(-0.62,0.5);
+  S.big=`${S.a}×${S.b}×${S.c} = ${S.a*S.b*S.c}`;
+  S.narration=S.lock?"CUBE (locked) — drag any handle; a, b, c move together."
+                    :"BOX — drag the x, y and z handles to set a, b, c."; }
+function applyRoot(){
+  const s=Math.cbrt(S.N), nice=Math.abs(s-Math.round(s))<1e-9?String(Math.round(s)):s.toFixed(3);
+  areaBig.innerHTML=`Volume = ${S.N}:&nbsp; A×A×A = ${S.N}<br><span class="side">A = ${nice}</span>`;
+  view(-0.62,0.5);
+  if(S.collapsed){set(s,0,0,1,1,1);S.big=`∛${S.N} = ${nice}`;
+    S.narration="Collapsed to one dimension — the edge that built the volume is ∛N.";
+    collapseBtn.innerHTML="Lift&nbsp;↑";}
+  else{set(s,s,s,1,1,1);S.big=`volume = ${S.N}`;
+    S.narration="Drag the corner along the space-diagonal to set the volume N.";
+    collapseBtn.innerHTML="Collapse&nbsp;↓";}
+}
+function setMode(m){S.mode=m;
+  if(m==="tutorial"){startTutorial();return;}
+  if(m==="multiply"){S.collapsed=false;applyMultiply();}
+  if(m==="root"){S.collapsed=false;applyRoot();}
+  hintEl.style.opacity=1;syncUI();}
+function toggleLock(){S.lock=!S.lock;lockBtn.classList.toggle("on",S.lock);
+  lockBtn.innerHTML=S.lock?"▣&nbsp; Lock cube (a = b = c): ON":"▢&nbsp; Lock cube (a = b = c): OFF";
+  applyMultiply();buildExamples();}
+function toggleCollapse(){if(S.mode!=="root")return;S.collapsed=!S.collapsed;markDiscovered();applyRoot();}
+
+// ---- UI ------------------------------------------------------------------
+const tutCenter=document.getElementById("tutCenter"),lockBtn=document.getElementById("lockBtn"),
+  rootCenter=document.getElementById("rootCenter"),nextBtn=document.getElementById("nextBtn"),
+  stepDots=document.getElementById("stepDots"),areaBig=document.getElementById("areaBig"),
+  collapseBtn=document.getElementById("collapseBtn"),examplesEl=document.getElementById("examples");
+STEPS.forEach(()=>stepDots.insertAdjacentHTML("beforeend","<i></i>"));
+nextBtn.onclick=nextStep;lockBtn.onclick=toggleLock;collapseBtn.onclick=toggleCollapse;
+document.querySelectorAll("button.mode[data-mode]").forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
+function syncUI(){
+  document.querySelectorAll("button.mode[data-mode]").forEach(b=>b.classList.toggle("active",b.dataset.mode===S.mode));
+  tutCenter.classList.toggle("hidden",S.mode!=="tutorial");
+  lockBtn.classList.toggle("hidden",S.mode!=="multiply");
+  rootCenter.classList.toggle("hidden",S.mode!=="root");
+  hintEl.style.opacity=S.mode==="tutorial"?0:1;buildExamples();}
+function buildExamples(){examplesEl.innerHTML="";
+  if(S.mode==="multiply"){const s=document.createElement("span");s.textContent="examples:";examplesEl.appendChild(s);
+    if(S.lock)[2,3,4,5].forEach(v=>addEx(`${v}³`,()=>{S.a=S.b=S.c=v;applyMultiply();}));
+    else [[2,3,4],[3,3,5],[2,2,6],[4,5,2]].forEach(([a,b,c])=>addEx(`${a}×${b}×${c}`,()=>{S.a=a;S.b=b;S.c=c;applyMultiply();}));
+  }else if(S.mode==="root"){const s=document.createElement("span");s.textContent="perfect cubes:";examplesEl.appendChild(s);
+    [8,27,64,125,216].forEach(v=>addEx(`∛${v}`,()=>{S.N=v;S.collapsed=false;applyRoot();}));}}
+function addEx(t,fn){const b=document.createElement("button");b.className="ex";b.innerHTML=t;b.onclick=fn;examplesEl.appendChild(b);}
+
+// ---- pointer: orbit + axis/diagonal handles ------------------------------
+function ptr(ev){const r=cv.getBoundingClientRect();return {x:ev.clientX-r.left,y:ev.clientY-r.top};}
+function axisT(px,py,dir){const o=P(0,0,0),d=P(dir[0],dir[1],dir[2]);
+  const ax=d.sx-o.sx,ay=d.sy-o.sy;return ((px-o.sx)*ax+(py-o.sy)*ay)/(ax*ax+ay*ay);}
+function near(px,py,pt){return Math.hypot(px-pt.sx,py-pt.sy)<20;}
+cv.addEventListener("pointerdown",ev=>{
+  const p=ptr(ev),{Wc,Hc,Dc}=S.cur;
+  if(S.mode!=="tutorial"){
+    if(S.mode==="root"){ if(near(p.x,p.y,P(Wc,Hc,Dc))){S.drag="diag";cv.setPointerCapture(ev.pointerId);dragMove(ev);return;} }
+    else{
+      if(near(p.x,p.y,P(Wc,0,0))){S.drag="x";}
+      else if(S.cur.yaxis>0.5&&near(p.x,p.y,P(0,Hc,0))){S.drag="y";}
+      else if(S.cur.zaxis>0.5&&near(p.x,p.y,P(0,0,Dc))){S.drag="z";}
+      else if(near(p.x,p.y,P(Wc,Hc,Dc))){S.drag="all";}
+      if(S.drag){cv.setPointerCapture(ev.pointerId);dragMove(ev);return;}
+    }
+  }
+  S.drag="orbit";S.last=p;cv.classList.add("grabbing");cv.setPointerCapture(ev.pointerId);
+});
+cv.addEventListener("pointermove",ev=>{if(!S.drag)return; if(S.drag==="orbit")orbit(ev); else dragMove(ev);});
+cv.addEventListener("pointerup",ev=>{S.drag=null;cv.classList.remove("grabbing");});
+function orbit(ev){const p=ptr(ev);const dx=p.x-S.last.x,dy=p.y-S.last.y;S.last=p;
+  let yaw=S.cur.yaw-dx*0.008, pitch=Math.max(-0.25,Math.min(1.25,S.cur.pitch+dy*0.008));
+  S.cur.yaw=yaw;S.cur.pitch=pitch;S.tgt.yaw=yaw;S.tgt.pitch=pitch;}
+function dragMove(ev){const p=ptr(ev);
+  if(S.drag==="diag"){let s=Math.max(1,Math.min(10,axisT(p.x,p.y,[1,1,1])));
+    S.N=clampi(s*s*s,1,1000);S.collapsed=false;applyRoot();return;}
+  if(S.drag==="x"||S.drag==="all")S.a=clampi(axisT(p.x,p.y,[1,0,0]),1,10);
+  if(S.drag==="y"||S.drag==="all")S.b=clampi(axisT(p.x,p.y,[0,1,0]),1,10);
+  if(S.drag==="z"||S.drag==="all")S.c=clampi(axisT(p.x,p.y,[0,0,1]),1,10);
+  if(S.lock){const v=(S.drag==="y")?S.b:(S.drag==="z")?S.c:S.a;S.a=S.b=S.c=v;}
+  applyMultiply();}
+
+window.addEventListener("keydown",e=>{
+  if(e.key==="1")setMode("tutorial");else if(e.key==="2")setMode("multiply");else if(e.key==="3")setMode("root");
+  else if(e.key===" "){if(S.mode==="tutorial")nextStep();else if(S.mode==="root")toggleCollapse();e.preventDefault();}
+  else if(e.key==="l"&&S.mode==="multiply")toggleLock();});
+
+function loop(now){const dt=Math.min(0.05,(now-S.lastT)/1000);S.lastT=now;
+  for(const k in S.cur)S.cur[k]=ease(S.cur[k],S.tgt[k]);draw();requestAnimationFrame(loop);}
+resize();startTutorial();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
