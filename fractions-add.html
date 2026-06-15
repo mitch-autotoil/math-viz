@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Add & Subtract Fractions</title>
+<style>
+  :root{--bg:#14141d;--panel:#1a1a26;--sub:#8f87c9;--accent:#ff9f6b;--btn:#23233a;--line:#2b2b45;}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:#e9e6ff;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;}
+  #wrap{display:flex;flex-direction:column;height:100%;}
+  #stage{position:relative;flex:1;min-height:0;}
+  canvas{display:block;width:100%;height:100%;}
+  #back{position:absolute;top:12px;right:14px;color:var(--sub);font-size:12px;text-decoration:none;border:1px solid var(--line);border-radius:7px;padding:5px 10px;background:rgba(20,20,29,.6);z-index:6;}
+  #header{position:absolute;top:12px;left:14px;z-index:5;pointer-events:none;}
+  #header .eq{font-size:20px;font-weight:bold;color:#fff;text-shadow:0 0 14px rgba(255,159,107,.5);}
+  #header .hint{font-size:12px;color:var(--sub);margin-top:4px;}
+  #panel{padding:12px 16px 16px;border-top:1px solid var(--line);}
+  .row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:6px 0;}
+  #center{display:flex;align-items:center;justify-content:center;gap:18px;min-height:58px;}
+  .cbtn{background:linear-gradient(180deg,#a85a2a,#7a3f1a);color:#fff;border:1px solid var(--accent);border-radius:10px;padding:13px 28px;font:inherit;font-size:16px;font-weight:bold;cursor:pointer;}
+  #stepDots{display:flex;gap:7px;}#stepDots i{width:8px;height:8px;border-radius:50%;background:#33335a;display:block;}
+  #stepDots i.on{background:var(--accent);}
+  button.mode{background:var(--btn);color:#e9e6ff;border:1px solid var(--line);border-radius:8px;padding:9px 16px;font:inherit;font-size:13px;cursor:pointer;}
+  button.mode.active{background:#3d2a1f;border-color:var(--accent);color:#fff;}
+  .ctrl{display:flex;flex-direction:column;gap:4px;min-width:100px;}
+  .ctrl label{color:var(--sub);font-size:10px;text-transform:uppercase;}
+  .ctrl input[type=range]{-webkit-appearance:none;height:5px;border-radius:4px;background:var(--line);}
+  .ctrl input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:var(--accent);border:2px solid #fff;}
+  .opbtn{background:var(--btn);border:1px solid var(--line);color:#fff;border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer;}
+  .opbtn.on{border-color:var(--accent);background:#3d2a1f;}
+  button.ex{background:transparent;border:1px solid var(--line);color:#b9b1f0;border-radius:6px;padding:5px 10px;font:inherit;font-size:12px;cursor:pointer;}
+  .hidden{display:none !important;}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="c"></canvas>
+    <div id="header">
+      <div class="eq" id="eqLabel">1/2 + 1/4 = 3/4</div>
+      <div class="hint" id="subLabel">re-slice to match, then combine</div>
+    </div>
+    <a id="back" href="fractions.html">← fractions</a>
+  </div>
+  <div id="panel">
+    <div id="center">
+      <div id="tutCenter" style="display:flex;gap:18px;align-items:center;"><div id="stepDots"></div><button id="nextBtn" class="cbtn">Next →</button></div>
+      <div id="exploreCenter" class="hidden row" style="width:100%;align-items:flex-end;">
+        <div class="ctrl"><label>A num</label><input id="aNum" type="range" min="1" max="5" value="1"></div>
+        <div class="ctrl"><label>A den</label><input id="aDen" type="range" min="2" max="8" value="2"></div>
+        <button class="opbtn on" id="opPlus">+</button><button class="opbtn" id="opMinus">−</button>
+        <div class="ctrl"><label>B num</label><input id="bNum" type="range" min="1" max="5" value="1"></div>
+        <div class="ctrl"><label>B den</label><input id="bDen" type="range" min="2" max="8" value="4"></div>
+      </div>
+    </div>
+    <div class="row" id="examples"></div>
+    <div class="row"><button class="mode active" data-mode="tutorial">Tutorial</button><button class="mode" data-mode="explore">Explore</button></div>
+  </div>
+</div>
+<script>
+"use strict";
+const cv=document.getElementById("c"),ctx=cv.getContext("2d");
+const C={panel:"#1a1a26",crust:"#c4a574",fill:"rgba(255,159,107,0.62)",fillB:"rgba(94,211,182,0.55)",
+  empty:"rgba(60,50,70,0.35)",line:"#ff9f6b",lineB:"#5ed3b6",sub:"#8f87c9",result:"rgba(200,170,255,0.5)"};
+const TAU=Math.PI*2,START=-Math.PI/2,ease=(c,t)=>c+(t-c)*0.18;
+const gcd=(a,b)=>{a=Math.abs(a);b=Math.abs(b);while(b){const t=b;b=a%b;a=t;}return a||1;};
+const lcm=(a,b)=>Math.abs(a*b)/gcd(a,b);
+
+const S={mode:"tutorial",step:0,op:"+",phase:0,
+  a:{p:1,q:2},b:{p:1,q:4},cur:{blend:0,reveal:0},tgt:{blend:1,reveal:1},narration:"",W:0,H:0};
+
+function resize(){
+  const dpr=Math.min(devicePixelRatio||1,2),w=cv.clientWidth,h=cv.clientHeight;
+  cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);S.W=w;S.H=h;
+}
+addEventListener("resize",resize);
+
+function drawPizza(cx,cy,r,q,p,style,reveal){
+  const al=Math.min(1,reveal), fill=style==="b"?C.fillB:C.fill, line=style==="b"?C.lineB:C.line;
+  ctx.save();ctx.globalAlpha=al;
+  ctx.beginPath();ctx.arc(cx,cy,r+4,0,TAU);ctx.fillStyle=C.crust;ctx.fill();
+  for(let i=0;i<q;i++){
+    const a0=START+i/q*TAU,a1=START+(i+1)/q*TAU;
+    ctx.beginPath();ctx.moveTo(cx,cy);ctx.arc(cx,cy,r,a0,a1);ctx.closePath();
+    ctx.fillStyle=i<p?fill:C.empty;ctx.fill();
+    ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+Math.cos(a0)*r,cy+Math.sin(a0)*r);
+    ctx.strokeStyle=line;ctx.lineWidth=1.2;ctx.stroke();
+  }
+  ctx.beginPath();ctx.arc(cx,cy,r,0,TAU);ctx.strokeStyle=line;ctx.lineWidth=2;ctx.stroke();
+  ctx.fillStyle="#fff";ctx.font="bold 13px ui-monospace,monospace";ctx.textAlign="center";
+  ctx.fillText(`${p}/${q}`,cx,cy+r+22);ctx.restore();
+}
+
+function resultFrac(){
+  const {a,b,op}=S, cq=lcm(a.q,b.q);
+  const ap=a.p*(cq/a.q), bp=b.p*(cq/b.q);
+  let rp=op==="+"?ap+bp:ap-bp, rq=cq;
+  if(rp<0){rp=-rp;} // display magnitude
+  const g=gcd(rp,rq);return{p:rp/g,q:rq/g,raw:op==="+"?ap+bp:ap-bp,cq,ap,bp};
+}
+
+function draw(){
+  const w=S.W,h=S.H;ctx.fillStyle=C.panel;ctx.fillRect(0,0,w,h);
+  const r=Math.min(w,h)*0.17, blend=S.cur.blend;
+  const {a,b}=S, cq=lcm(a.q,b.q);
+  const showCommon=blend>0.02;
+  const qA=showCommon?cq:a.q, qB=showCommon?cq:b.q;
+  const pA=showCommon?a.p*(cq/a.q):a.p, pB=showCommon?b.p*(cq/b.q):b.p;
+
+  if(S.mode==="tutorial"&&S.step<2){
+    drawPizza(w*0.28,h*0.42,r,a.q,a.p,"a",S.cur.reveal);
+    drawPizza(w*0.72,h*0.42,r,b.q,b.p,"b",S.cur.reveal);
+  } else {
+    drawPizza(w*0.22,h*0.38,r,qA,pA,"a",S.cur.reveal);
+    ctx.fillStyle="#fff";ctx.font="bold 22px ui-monospace,monospace";ctx.textAlign="center";
+    ctx.fillText(S.op,w*0.5,h*0.38);
+    drawPizza(w*0.42,h*0.38,r,qB,pB,"b",S.cur.reveal);
+    const res=resultFrac();
+    const rp=Math.max(0,Math.min(res.q,res.raw));
+    drawPizza(w*0.78,h*0.38,r,res.q,rp,"a",S.cur.reveal*blend);
+    ctx.fillStyle=C.sub;ctx.font="12px ui-monospace,monospace";
+    ctx.fillText("combined",w*0.78,h*0.38+r+38);
+  }
+  if(S.narration){
+    ctx.fillStyle=C.sub;ctx.font="italic 14px ui-monospace,monospace";ctx.textAlign="left";
+    S.narration.split("\n").forEach((ln,i)=>ctx.fillText(ln,16,68+i*20));
+  }
+}
+
+function updateLabels(){
+  const res=resultFrac();
+  const sign=S.op==="+"?"+":"−";
+  eqLabel.textContent=`${S.a.p}/${S.a.q} ${sign} ${S.b.p}/${S.b.q} = ${res.raw<0?"−":""}${res.p}/${res.q}`;
+  const cq=lcm(S.a.q,S.b.q);
+  subLabel.textContent=cq>S.a.q||cq>S.b.q?`common denominator ${cq} — then ${S.op==="+"?"add":"subtract"} slices`:"same denominator — combine slices";
+}
+
+const STEPS=[
+  {a:{p:1,q:2},b:{p:1,q:4},op:"+",blend:0,n:"1/2 + 1/4: different slice sizes.\nWe can't add them yet.",btn:"Next →"},
+  {a:{p:1,q:2},b:{p:1,q:4},op:"+",blend:1,n:"Re-cut both into quarters.\n1/2 = 2/4. Now: 2/4 + 1/4 = 3/4.",btn:"Next →"},
+  {a:{p:1,q:3},b:{p:1,q:3},op:"+",blend:1,n:"Same denominator? Just add numerators.\n1/3 + 1/3 = 2/3.",btn:"Next →"},
+  {a:{p:3,q:4},b:{p:1,q:4},op:"-",blend:1,n:"Subtract works the same way.\n3/4 − 1/4 = 2/4 = 1/2.",btn:"Next →"},
+  {a:{p:1,q:2},b:{p:1,q:3},op:"+",blend:1,n:"Pick any fractions — watch them re-slice\nto a common denominator, then combine.",btn:"Start exploring →"},
+];
+function applyStep(){
+  const s=STEPS[S.step];
+  S.a={...s.a};S.b={...s.b};S.op=s.op;S.tgt.blend=s.blend;S.tgt.reveal=1;S.narration=s.n;
+  nextBtn.innerHTML=s.btn;stepDots.querySelectorAll("i").forEach((d,i)=>d.classList.toggle("on",i===S.step));
+  updateLabels();
+}
+function markDone(){try{localStorage.setItem("mathviz.fractions-add.done","1");}catch(e){}}
+function nextStep(){if(S.step>=STEPS.length-1){markDone();setMode("explore");return;}S.step++;applyStep();}
+function startTutorial(){S.mode="tutorial";S.step=0;S.cur.blend=0;applyStep();syncUI();}
+function clampFrac(p,q){q=Math.max(2,q);p=Math.max(1,Math.min(p,q-1));return{p,q};}
+function applyExplore(){
+  S.a=clampFrac(+aNum.value,+aDen.value);
+  S.b=clampFrac(+bNum.value,+bDen.value);
+  aNum.max=S.a.q-1;bNum.max=S.b.q-1;
+  S.tgt.blend=1;S.tgt.reveal=1;S.narration="";updateLabels();
+}
+function setMode(m){S.mode=m;if(m==="tutorial"){startTutorial();return;}
+  aNum.value=1;aDen.value=2;bNum.value=1;bDen.value=4;applyExplore();syncUI();}
+function syncUI(){
+  document.querySelectorAll("button.mode").forEach(b=>b.classList.toggle("active",b.dataset.mode===S.mode));
+  tutCenter.classList.toggle("hidden",S.mode!=="tutorial");
+  exploreCenter.classList.toggle("hidden",S.mode!=="explore");
+  opPlus.classList.toggle("on",S.op==="+");opMinus.classList.toggle("on",S.op==="-");
+  examples.innerHTML="";
+  if(S.mode==="explore"){
+    [["1/2","1/4","+"],["1/3","1/3","+"],["3/4","1/4","-"],["2/5","1/5","+"]].forEach(([as,bs,op])=>{
+      const [ap,aq]=as.split("/").map(Number),[bp,bq]=bs.split("/").map(Number);
+      const b=document.createElement("button");b.className="ex";b.textContent=`${as}${op}${bs}`;
+      b.onclick=()=>{aNum.value=ap;aDen.value=aq;bNum.value=bp;bDen.value=bq;S.op=op;applyExplore();syncUI();};
+      examples.appendChild(b);
+    });
+  }
+}
+const tutCenter=document.getElementById("tutCenter"),exploreCenter=document.getElementById("exploreCenter");
+const nextBtn=document.getElementById("nextBtn"),stepDots=document.getElementById("stepDots");
+const eqLabel=document.getElementById("eqLabel"),subLabel=document.getElementById("subLabel");
+const aNum=document.getElementById("aNum"),aDen=document.getElementById("aDen");
+const bNum=document.getElementById("bNum"),bDen=document.getElementById("bDen");
+const opPlus=document.getElementById("opPlus"),opMinus=document.getElementById("opMinus"),examples=document.getElementById("examples");
+STEPS.forEach(()=>stepDots.insertAdjacentHTML("beforeend","<i></i>"));
+nextBtn.onclick=nextStep;
+document.querySelectorAll("button.mode").forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
+[aNum,aDen,bNum,bDen].forEach(el=>el.oninput=applyExplore);
+opPlus.onclick=()=>{S.op="+";applyExplore();syncUI();};
+opMinus.onclick=()=>{S.op="-";applyExplore();syncUI();};
+function loop(){
+  S.cur.blend=ease(S.cur.blend,S.tgt.blend);S.cur.reveal=ease(S.cur.reveal,S.tgt.reveal);
+  draw();requestAnimationFrame(loop);
+}
+resize();startTutorial();requestAnimationFrame(loop);
+</script>
+</body>
+</html>

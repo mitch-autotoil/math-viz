@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Equivalent Fractions</title>
+<style>
+  :root{--bg:#14141d;--panel:#1a1a26;--sub:#8f87c9;--accent:#ff9f6b;--btn:#23233a;--line:#2b2b45;}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:#e9e6ff;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;}
+  #wrap{display:flex;flex-direction:column;height:100%;}
+  #stage{position:relative;flex:1;min-height:0;}
+  canvas{display:block;width:100%;height:100%;}
+  #back{position:absolute;top:12px;right:14px;color:var(--sub);font-size:12px;text-decoration:none;border:1px solid var(--line);border-radius:7px;padding:5px 10px;background:rgba(20,20,29,.6);z-index:6;}
+  #header{position:absolute;top:12px;left:14px;z-index:5;pointer-events:none;}
+  #header .eq{font-size:22px;font-weight:bold;color:#fff;text-shadow:0 0 16px rgba(255,159,107,.5);}
+  #header .hint{font-size:12px;color:var(--sub);margin-top:4px;}
+  #panel{padding:12px 16px 16px;border-top:1px solid var(--line);}
+  .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin:7px 0;}
+  #center{display:flex;align-items:center;justify-content:center;gap:18px;min-height:58px;}
+  .cbtn{background:linear-gradient(180deg,#a85a2a,#7a3f1a);color:#fff;border:1px solid var(--accent);border-radius:10px;padding:13px 28px;font:inherit;font-size:16px;font-weight:bold;cursor:pointer;box-shadow:0 0 16px rgba(255,159,107,.45);}
+  #stepDots{display:flex;gap:7px;}#stepDots i{width:8px;height:8px;border-radius:50%;background:#33335a;display:block;}
+  #stepDots i.on{background:var(--accent);box-shadow:0 0 8px var(--accent);}
+  button.mode{background:var(--btn);color:#e9e6ff;border:1px solid var(--line);border-radius:8px;padding:9px 16px;font:inherit;font-size:13px;cursor:pointer;}
+  button.mode.active{background:#3d2a1f;border-color:var(--accent);color:#fff;}
+  .ctrl{display:flex;flex-direction:column;gap:6px;min-width:160px;}
+  .ctrl label{display:flex;justify-content:space-between;color:var(--sub);font-size:11px;text-transform:uppercase;}
+  .ctrl .kv{color:#fff;font-weight:bold;}
+  .ctrl input[type=range]{-webkit-appearance:none;height:6px;border-radius:4px;background:var(--line);}
+  .ctrl input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--accent);border:2px solid #fff;}
+  button.ex{background:transparent;border:1px solid var(--line);color:#b9b1f0;border-radius:6px;padding:5px 11px;font:inherit;font-size:12px;cursor:pointer;}
+  .hidden{display:none !important;}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="c"></canvas>
+    <div id="header">
+      <div class="eq" id="eqLabel">1/2 = 2/4 = 4/8</div>
+      <div class="hint" id="subLabel">same shaded amount — more slices, more taken</div>
+    </div>
+    <a id="back" href="fractions.html">← fractions</a>
+  </div>
+  <div id="panel">
+    <div id="center">
+      <div id="tutCenter" style="display:flex;gap:18px;align-items:center;"><div id="stepDots"></div><button id="nextBtn" class="cbtn">Next →</button></div>
+      <div id="exploreCenter" class="hidden row" style="width:100%;">
+        <div class="ctrl"><label>base fraction <span class="kv" id="baseVal">1/2</span></label>
+          <input id="baseSlider" type="range" min="0" max="5" value="0"></div>
+        <div class="ctrl"><label>multiply cuts by <span class="kv" id="multVal">2</span></label>
+          <input id="multSlider" type="range" min="1" max="4" value="2"></div>
+      </div>
+    </div>
+    <div class="row" id="examples"></div>
+    <div class="row"><button class="mode active" data-mode="tutorial">Tutorial</button><button class="mode" data-mode="explore">Explore</button></div>
+  </div>
+</div>
+<script>
+"use strict";
+const cv=document.getElementById("c"),ctx=cv.getContext("2d");
+const C={panel:"#1a1a26",crust:"#c4a574",fill:"rgba(255,159,107,0.62)",empty:"rgba(60,50,70,0.35)",line:"#ff9f6b",sub:"#8f87c9",accent2:"#5ed3b6"};
+const TAU=Math.PI*2,START=-Math.PI/2,ease=(c,t)=>c+(t-c)*0.18;
+const gcd=(a,b)=>{a=Math.abs(a);b=Math.abs(b);while(b){const t=b;b=a%b;a=t;}return a||1;};
+
+const BASES=[[1,2],[1,3],[2,3],[3,4],[2,5],[3,5]];
+const S={mode:"tutorial",step:0,base:0,mult:2,
+  cur:{q1:2,q2:4,p1:1,p2:2,reveal:0},tgt:{q1:2,q2:4,p1:1,p2:2,reveal:1},narration:"",W:0,H:0};
+
+function resize(){
+  const dpr=Math.min(devicePixelRatio||1,2),w=cv.clientWidth,h=cv.clientHeight;
+  cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);S.W=w;S.H=h;
+}
+addEventListener("resize",resize);
+
+function drawPizza(cx,cy,r,q,p,reveal,tag){
+  const al=Math.min(1,reveal);
+  ctx.save();ctx.globalAlpha=al;
+  ctx.beginPath();ctx.arc(cx,cy,r+5,0,TAU);ctx.fillStyle=C.crust;ctx.fill();
+  for(let i=0;i<q;i++){
+    const a0=START+i/q*TAU,a1=START+(i+1)/q*TAU;
+    ctx.beginPath();ctx.moveTo(cx,cy);ctx.arc(cx,cy,r,a0,a1);ctx.closePath();
+    ctx.fillStyle=i<p?C.fill:C.empty;ctx.fill();
+    ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+Math.cos(a0)*r,cy+Math.sin(a0)*r);
+    ctx.strokeStyle=C.line;ctx.lineWidth=1.2;ctx.stroke();
+  }
+  ctx.beginPath();ctx.arc(cx,cy,r,0,TAU);ctx.strokeStyle=C.line;ctx.lineWidth=2;ctx.stroke();
+  if(tag){
+    ctx.fillStyle="#fff";ctx.font="bold 15px ui-monospace,monospace";ctx.textAlign="center";
+    ctx.fillText(tag,cx,cy+r+28);
+  }
+  ctx.restore();
+}
+
+function draw(){
+  const w=S.W,h=S.H;
+  ctx.fillStyle=C.panel;ctx.fillRect(0,0,w,h);
+  const r=Math.min(w,h)*0.2;
+  const q1=Math.max(2,Math.round(S.cur.q1)),q2=Math.max(2,Math.round(S.cur.q2));
+  const p1=Math.round(S.cur.p1),p2=Math.round(S.cur.p2);
+  drawPizza(w*0.32,h*0.5,r,q1,p1,S.cur.reveal,`${p1}/${q1}`);
+  drawPizza(w*0.68,h*0.5,r,q2,p2,S.cur.reveal,`${p2}/${q2}`);
+  ctx.save();ctx.strokeStyle=C.accent2;ctx.lineWidth=2;ctx.setLineDash([6,5]);
+  ctx.beginPath();ctx.moveTo(w*0.5,h*0.35);ctx.lineTo(w*0.5,h*0.65);ctx.stroke();
+  ctx.fillStyle=C.accent2;ctx.font="bold 28px ui-monospace,monospace";ctx.textAlign="center";
+  ctx.fillText("=",w*0.5,h*0.5+6);ctx.restore();
+  if(S.narration){
+    ctx.fillStyle=C.sub;ctx.font="italic 14px ui-monospace,monospace";ctx.textAlign="left";
+    S.narration.split("\n").forEach((ln,i)=>ctx.fillText(ln,20,70+i*20));
+  }
+}
+
+function updateLabels(){
+  const [bp,bq]=BASES[S.base], m=Math.round(S.tgt.mult||S.mult);
+  const p=bp*m,q=bq*m;
+  eqLabel.textContent=`${bp}/${bq} = ${p}/${q}`;
+  const g=gcd(bp,bq);
+  subLabel.textContent=g<bq?`simplest form: ${bp/g}/${bq/g}`:`multiply top & bottom by ${m}`;
+}
+
+const STEPS=[
+  {base:[1,2],mult:1,n:"Start with 1/2 — one slice of two.",btn:"Next →"},
+  {base:[1,2],mult:2,n:"Cut each slice in half → 4 slices total.\nTake 2 of them. Same amount: 1/2 = 2/4.",btn:"Next →"},
+  {base:[1,2],mult:4,n:"Cut again → 8 slices, take 4.\nStill the same pizza: 1/2 = 4/8.",btn:"Next →"},
+  {base:[2,3],mult:2,n:"Works for any fraction: 2/3 = 4/6.\nMultiply numerator and denominator by the same number.",btn:"Next →"},
+  {base:[3,4],mult:3,n:"3/4 = 9/12. Different names, same point.\nExplore equivalent families →",btn:"Start exploring →"},
+];
+function applyStep(){
+  const s=STEPS[S.step], bp=s.base[0],bq=s.base[1],m=s.mult;
+  S.tgt.p1=bp;S.tgt.q1=bq;S.tgt.p2=bp*m;S.tgt.q2=bq*m;S.tgt.reveal=1;S.narration=s.n;
+  nextBtn.innerHTML=s.btn;stepDots.querySelectorAll("i").forEach((d,i)=>d.classList.toggle("on",i===S.step));
+  eqLabel.textContent=`${bp}/${bq} = ${bp*m}/${bq*m}`;subLabel.textContent="same shaded amount";
+}
+function markDone(){try{localStorage.setItem("mathviz.fractions-equivalent.done","1");}catch(e){}}
+function nextStep(){if(S.step>=STEPS.length-1){markDone();setMode("explore");return;}S.step++;applyStep();}
+function startTutorial(){S.mode="tutorial";S.step=0;applyStep();syncUI();}
+function applyExplore(){
+  S.base=+baseSlider.value;S.mult=+multSlider.value;
+  const [bp,bq]=BASES[S.base];
+  baseVal.textContent=`${bp}/${bq}`;multVal.textContent=String(S.mult);
+  S.tgt.p1=bp;S.tgt.q1=bq;S.tgt.p2=bp*S.mult;S.tgt.q2=bq*S.mult;S.tgt.mult=S.mult;S.narration="";
+  updateLabels();
+}
+function setMode(m){S.mode=m;if(m==="tutorial"){startTutorial();return;}
+  baseSlider.value=0;multSlider.value=2;applyExplore();syncUI();}
+function syncUI(){
+  document.querySelectorAll("button.mode").forEach(b=>b.classList.toggle("active",b.dataset.mode===S.mode));
+  tutCenter.classList.toggle("hidden",S.mode!=="tutorial");
+  exploreCenter.classList.toggle("hidden",S.mode!=="explore");
+  examples.innerHTML="";
+  if(S.mode==="explore"){
+    [[1,2,3],[2,3,2],[3,4,2],[1,4,4]].forEach(([p,q,m])=>{
+      const b=document.createElement("button");b.className="ex";b.textContent=`${p}/${q} ×${m}`;
+      b.onclick=()=>{const i=BASES.findIndex(([a,b])=>a===p&&b===q);baseSlider.value=i>=0?i:0;multSlider.value=m;applyExplore();};
+      examples.appendChild(b);
+    });
+  }
+}
+const tutCenter=document.getElementById("tutCenter"),exploreCenter=document.getElementById("exploreCenter");
+const nextBtn=document.getElementById("nextBtn"),stepDots=document.getElementById("stepDots");
+const eqLabel=document.getElementById("eqLabel"),subLabel=document.getElementById("subLabel");
+const baseSlider=document.getElementById("baseSlider"),multSlider=document.getElementById("multSlider");
+const baseVal=document.getElementById("baseVal"),multVal=document.getElementById("multVal"),examples=document.getElementById("examples");
+STEPS.forEach(()=>stepDots.insertAdjacentHTML("beforeend","<i></i>"));
+nextBtn.onclick=nextStep;
+document.querySelectorAll("button.mode").forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
+baseSlider.oninput=multSlider.oninput=applyExplore;
+function loop(){
+  for(const k of ["q1","q2","p1","p2","reveal"])S.cur[k]=ease(S.cur[k],S.tgt[k]);
+  draw();requestAnimationFrame(loop);
+}
+resize();startTutorial();requestAnimationFrame(loop);
+</script>
+</body>
+</html>

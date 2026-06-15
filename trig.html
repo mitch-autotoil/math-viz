@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Sin · Cos · Tan</title>
+<style>
+  :root{
+    --bg:#14141d; --panel:#1a1a26; --sub:#8f87c9; --line:#2b2b45;
+    --btn:#23233a; --btnhi:#33335a; --accent:#9d8bff;
+    --sin:#5b9cf5; --cos:#f06b6b; --tan:#5ed3b6;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:#e9e6ff;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;}
+  #wrap{display:flex;flex-direction:column;height:100%;}
+  #readout{padding:10px 16px 6px;border-bottom:1px solid var(--line);background:var(--bg);}
+  #readout .main{font-size:18px;font-weight:bold;color:#fff;margin-bottom:6px;}
+  #readout .main span{color:var(--accent);}
+  #readout .vals{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--sub);}
+  #readout .vals b{color:#fff;}
+  #stage{position:relative;flex:1;min-height:0;}
+  canvas{display:block;width:100%;height:100%;touch-action:none;cursor:ew-resize;}
+  #back{position:absolute;top:10px;right:12px;color:var(--sub);font-size:12px;
+    text-decoration:none;border:1px solid var(--line);border-radius:7px;padding:5px 10px;
+    background:rgba(20,20,29,.75);z-index:6;}
+  #back:hover{color:#fff;border-color:var(--accent);}
+  #panel{padding:10px 16px 14px;border-top:1px solid var(--line);background:var(--bg);}
+  .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center;margin:6px 0;}
+  #center{display:flex;align-items:center;justify-content:center;gap:18px;min-height:54px;}
+  .cbtn{background:linear-gradient(180deg,#4636a0,#3a2f7a);color:#fff;
+    border:1px solid var(--accent);border-radius:10px;padding:12px 26px;
+    font:inherit;font-size:15px;font-weight:bold;cursor:pointer;
+    box-shadow:0 0 14px rgba(157,139,255,.4);}
+  #stepDots{display:flex;gap:7px;}
+  #stepDots i{width:8px;height:8px;border-radius:50%;background:#33335a;display:block;}
+  #stepDots i.on{background:var(--accent);box-shadow:0 0 8px var(--accent);}
+  button.mode{background:var(--btn);color:#e9e6ff;border:1px solid var(--line);
+    border-radius:8px;padding:9px 16px;font:inherit;font-size:13px;cursor:pointer;}
+  button.mode:hover{background:var(--btnhi);}
+  button.mode.active{background:#2f2760;border-color:var(--accent);color:#fff;}
+  .sliderRow{width:100%;max-width:640px;margin:4px auto 0;}
+  .sliderRow label{display:flex;justify-content:space-between;color:var(--sub);font-size:11px;text-transform:uppercase;letter-spacing:1px;margin-bottom:4px;}
+  .sliderRow input[type=range]{width:100%;-webkit-appearance:none;height:6px;border-radius:4px;background:var(--line);}
+  .sliderRow input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:var(--accent);border:2px solid #fff;box-shadow:0 0 10px rgba(157,139,255,.7);}
+  button.ex{background:transparent;border:1px solid var(--line);color:#b9b1f0;border-radius:6px;padding:4px 9px;font:inherit;font-size:11px;cursor:pointer;}
+  button.ex:hover{border-color:var(--accent);color:#fff;}
+  .hidden{display:none !important;}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="readout">
+    <div class="main">α = <span id="radLabel">π/4</span> rad = <span id="degLabel">45°</span></div>
+    <div class="vals">
+      <span>sin = <b id="sinVal">√2/2</b></span>
+      <span>cos = <b id="cosVal">√2/2</b></span>
+      <span>tan = sin/cos = <b id="tanVal">1</b></span>
+    </div>
+  </div>
+  <div id="stage">
+    <canvas id="c"></canvas>
+    <a id="back" href="index.html">← all visualisations</a>
+  </div>
+  <div id="panel">
+    <div id="center">
+      <div id="tutCenter" style="display:flex;gap:18px;align-items:center;">
+        <div id="stepDots"></div>
+        <button id="nextBtn" class="cbtn">Next →</button>
+      </div>
+      <div id="exploreCenter" class="hidden" style="width:100%;">
+        <div class="sliderRow">
+          <label>angle α <span id="sliderAngle">π/4 · 45°</span></label>
+          <input id="angleSlider" type="range" min="0" max="360" step="1" value="45">
+        </div>
+      </div>
+    </div>
+    <div class="row" id="chips"></div>
+    <div class="row">
+      <button class="mode active" data-mode="tutorial">Tutorial</button>
+      <button class="mode" data-mode="explore">Explore</button>
+    </div>
+  </div>
+</div>
+<script>
+"use strict";
+const cv=document.getElementById("c"), ctx=cv.getContext("2d");
+const TAU=Math.PI*2, ease=(c,t)=>c+(t-c)*0.18;
+const C={panel:"#1a1a26",axis:"#8d82e6",grid:"#2c2850",ink:"#b9b1f0",sub:"#8f87c9",
+  sin:"#5b9cf5",cos:"#f06b6b",tan:"#5ed3b6",dot:"#ffffff",accent:"#9d8bff"};
+
+const ROWS=[
+  {name:"sin", fn:Math.sin, color:C.sin, seg:"sin"},
+  {name:"cos", fn:Math.cos, color:C.cos, seg:"cos"},
+  {name:"tan", fn:Math.tan, color:C.tan, seg:"tan"},
+];
+
+const CHIPS=[
+  {a:0,l:"0"},{a:Math.PI/6,l:"π/6"},{a:Math.PI/4,l:"π/4"},{a:Math.PI/3,l:"π/3"},
+  {a:Math.PI/2,l:"π/2"},{a:2*Math.PI/3,l:"2π/3"},{a:3*Math.PI/4,l:"3π/4"},
+  {a:Math.PI,l:"π"},{a:3*Math.PI/2,l:"3π/2"},{a:2*Math.PI,l:"2π"},
+];
+
+const S={
+  mode:"tutorial", step:0,
+  cur:{a:0, revSin:0, revCos:0, revTan:0, sweep:0, sinUnroll:0},
+  tgt:{a:0, revSin:0, revCos:0, revTan:0, sweep:0, sinUnroll:0},
+  narration:"", drag:false, W:0, H:0,
+  unrollClock:0, unrollAuto:false,
+};
+
+// ---- formatting ----------------------------------------------------------
+const gcd=(a,b)=>{a=Math.abs(a);b=Math.abs(b);while(b){const t=b;b=a%b;a=t;}return a||1;};
+
+function formatPi(a){
+  for(let d=1;d<=12;d++){
+    for(let n=0;n<=2*d;n++){
+      const v=n*Math.PI/d;
+      if(Math.abs(a-v)<0.045){
+        if(n===0)return"0";
+        if(n===2*d)return"2π";
+        const g=gcd(n,d), nn=n/g, dd=d/g;
+        if(dd===1)return nn===1?"π":`${nn}π`;
+        return nn===1?`π/${dd}`:`${nn}π/${dd}`;
+      }
+    }
+  }
+  return `${(a/Math.PI).toFixed(2)}π`;
+}
+
+const EXACT={
+  "0":{"sin":"0","cos":"1","tan":"0"},
+  "π/6":{"sin":"1/2","cos":"√3/2","tan":"√3/3"},
+  "π/4":{"sin":"√2/2","cos":"√2/2","tan":"1"},
+  "π/3":{"sin":"√3/2","cos":"1/2","tan":"√3"},
+  "π/2":{"sin":"1","cos":"0","tan":"∞"},
+  "2π/3":{"sin":"√3/2","cos":"−1/2","tan":"−√3"},
+  "3π/4":{"sin":"√2/2","cos":"−√2/2","tan":"−1"},
+  "π":{"sin":"0","cos":"−1","tan":"0"},
+  "3π/2":{"sin":"−1","cos":"0","tan":"∞"},
+  "2π":{"sin":"0","cos":"1","tan":"0"},
+};
+
+function fmtVal(fn,a){
+  const p=formatPi(a);
+  const ex=EXACT[p];
+  if(ex){
+    if(fn===Math.sin)return ex.sin;
+    if(fn===Math.cos)return ex.cos;
+    return ex.tan;
+  }
+  const v=fn(a);
+  if(fn===Math.tan&&Math.abs(Math.cos(a))<0.05)return"∞";
+  return v.toFixed(3);
+}
+
+function updateReadout(a){
+  const rad=formatPi(a);
+  const deg=Math.round(a*180/Math.PI)+"°";
+  radLabel.textContent=rad;
+  degLabel.textContent=deg;
+  sinVal.textContent=fmtVal(Math.sin,a);
+  cosVal.textContent=fmtVal(Math.cos,a);
+  tanVal.textContent=fmtVal(Math.tan,a);
+  sliderAngle.textContent=`${rad} · ${deg}`;
+  angleSlider.value=Math.round(a*180/Math.PI);
+}
+
+// ---- canvas --------------------------------------------------------------
+function resize(){
+  const dpr=Math.min(devicePixelRatio||1,2);
+  const w=cv.clientWidth,h=cv.clientHeight;
+  cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  S.W=w;S.H=h;
+}
+addEventListener("resize",resize);
+
+function rowLayout(i){
+  const rows=3, top=8, bot=8;
+  const rh=(S.H-top-bot)/rows;
+  const y0=top+i*rh;
+  const split=S.W*0.44;
+  return {y0,y1:y0+rh,mid:split, rh};
+}
+
+function drawCirclePanel(lay, a, row, reveal){
+  const {y0,mid,rh}=lay;
+  const R=Math.min(mid*0.78,rh*0.38)*0.5;
+  const cx=mid*0.52, cy=y0+rh*0.56;
+  const px=cx+R*Math.cos(a), py=cy-R*Math.sin(a);
+  const al=Math.min(1,reveal);
+  const showSeg=row.seg==="sin"||row.seg==="cos";
+
+  ctx.save();ctx.globalAlpha=al*0.35;
+  ctx.strokeStyle=C.grid;ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(cx-R*1.15,cy);ctx.lineTo(cx+R*1.35,cy);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(cx,cy-R*1.1);ctx.lineTo(cx,cy+R*1.1);ctx.stroke();
+  ctx.restore();
+
+  ctx.save();ctx.globalAlpha=al;
+  ctx.strokeStyle=C.axis;ctx.lineWidth=1.5;
+  ctx.beginPath();ctx.arc(cx,cy,R,0,TAU);ctx.stroke();
+
+  // radius always solid white
+  ctx.strokeStyle="#ffffff";ctx.lineWidth=2.5;ctx.shadowColor="#fff";ctx.shadowBlur=6;
+  ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(px,py);ctx.stroke();ctx.shadowBlur=0;
+
+  if(showSeg&&row.seg==="sin"&&reveal>0.02){
+    ctx.lineWidth=4;ctx.strokeStyle=C.sin;ctx.shadowColor=C.sin;ctx.shadowBlur=8;
+    ctx.beginPath();ctx.moveTo(px,cy);ctx.lineTo(px,py);ctx.stroke();ctx.shadowBlur=0;
+    ctx.setLineDash([5,4]);ctx.lineWidth=1;ctx.strokeStyle="#fff";ctx.globalAlpha=al*0.45;
+    ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(mid+8,py);ctx.stroke();
+  }
+  if(showSeg&&row.seg==="cos"&&reveal>0.02){
+    ctx.setLineDash([]);
+    ctx.globalAlpha=al;
+    ctx.lineWidth=4;ctx.strokeStyle=C.cos;ctx.shadowColor=C.cos;ctx.shadowBlur=8;
+    ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(px,cy);ctx.stroke();ctx.shadowBlur=0;
+    ctx.setLineDash([5,4]);ctx.lineWidth=1;ctx.strokeStyle="#fff";ctx.globalAlpha=al*0.45;
+    ctx.beginPath();ctx.moveTo(px,cy);ctx.lineTo(mid+8,cy);ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  ctx.globalAlpha=al;
+  ctx.fillStyle=C.dot;ctx.shadowColor="#fff";ctx.shadowBlur=10;
+  ctx.beginPath();ctx.arc(px,py,5,0,TAU);ctx.fill();ctx.shadowBlur=0;
+
+  // swept arc along the circle rim (angle = arc length on unit circle)
+  if(al>0.3&&a>0.04){
+    ctx.strokeStyle=C.accent;ctx.lineWidth=3;ctx.globalAlpha=al*0.85;
+    ctx.beginPath();ctx.arc(cx,cy,R,0,-a,true);ctx.stroke();
+    const arcR=R*0.32;
+    ctx.strokeStyle=C.ink;ctx.lineWidth=1.2;ctx.globalAlpha=al*0.7;
+    ctx.beginPath();ctx.arc(cx,cy,arcR,0,-a,true);ctx.stroke();
+    ctx.fillStyle=C.sub;ctx.font="10px ui-monospace,monospace";ctx.textAlign="left";
+    const lx=cx+arcR*1.6*Math.cos(a/2), ly=cy-arcR*1.6*Math.sin(a/2);
+    ctx.fillText(`${formatPi(a)}, ${Math.round(a*180/Math.PI)}°`, lx-8, ly+3);
+  }
+  ctx.restore();
+
+  ctx.save();ctx.globalAlpha=al;
+  ctx.fillStyle=row.color;ctx.font="bold 13px ui-monospace,monospace";
+  ctx.textAlign="left";ctx.textBaseline="top";
+  ctx.fillText(`y = ${row.name}(α)`,14,y0+10);
+  ctx.restore();
+}
+
+function drawTanRatioPanel(lay, a, reveal){
+  const {y0,mid,rh}=lay;
+  const al=Math.min(1,reveal);
+  const cx=mid*0.5, cy=y0+rh*0.55;
+  const sin=Math.sin(a), cos=Math.cos(a);
+  const sinS=fmtVal(Math.sin,a), cosS=fmtVal(Math.cos,a), tanS=fmtVal(Math.tan,a);
+  const undef=Math.abs(cos)<0.05;
+  const barMax=mid*0.32;
+
+  ctx.save();ctx.globalAlpha=al;
+  ctx.fillStyle=C.tan;ctx.font="bold 13px ui-monospace,monospace";
+  ctx.textAlign="left";ctx.textBaseline="top";
+  ctx.fillText("y = tan(α) = sin(α) / cos(α)",14,y0+10);
+  ctx.restore();
+
+  ctx.save();ctx.globalAlpha=al;
+  const fx=cx-barMax*0.5, barH=14, gap=28;
+  const ySin=cy-gap, yCos=cy+gap*0.15;
+
+  function drawBar(y,val,color,label){
+    const w=Math.abs(val)*barMax;
+    const x0=val<0?fx-w:fx;
+    ctx.fillStyle=color;ctx.globalAlpha=al*0.85;
+    ctx.fillRect(x0,y-barH/2,w,barH);
+    ctx.strokeStyle=color;ctx.lineWidth=1.5;ctx.strokeRect(x0,y-barH/2,w,barH);
+    ctx.fillStyle="#fff";ctx.font="bold 12px ui-monospace,monospace";
+    ctx.textAlign="left";ctx.textBaseline="middle";
+    ctx.fillText(`${label} = ${label==="sin"?sinS:cosS}`,x0+w+10,y);
+  }
+
+  drawBar(ySin,sin,C.sin,"sin");
+  drawBar(yCos,cos,C.cos,"cos");
+
+  ctx.strokeStyle=C.ink;ctx.lineWidth=2;ctx.globalAlpha=al;
+  ctx.beginPath();ctx.moveTo(fx-6,cy);ctx.lineTo(fx+barMax+6,cy);ctx.stroke();
+
+  ctx.fillStyle=C.tan;ctx.font="bold 22px ui-monospace,monospace";
+  ctx.textAlign="center";ctx.textBaseline="middle";
+  if(undef){
+    ctx.fillStyle=C.sub;ctx.font="14px ui-monospace,monospace";
+    ctx.fillText("cos = 0  →  undefined",cx,cy+gap*1.35);
+  } else {
+    ctx.fillStyle="#fff";ctx.font="bold 20px ui-monospace,monospace";
+    ctx.fillText(`${sinS} / ${cosS}  =  ${tanS}`,cx,cy+gap*1.35);
+  }
+  ctx.restore();
+}
+
+const TAN_YMAX=4, ASYM_GAP=0.03;
+const TAN_ASYMS=[Math.PI/2, 3*Math.PI/2];
+
+function nearTanAsym(a){
+  return TAN_ASYMS.some(as=>Math.abs(a-as)<0.12);
+}
+
+function tanBranchEnds(endAng){
+  const ends=[0,...TAN_ASYMS,TAU];
+  const segs=[];
+  for(let i=0;i<ends.length-1;i++){
+    const lo=ends[i]+(i?ASYM_GAP:0.004), hi=ends[i+1]-(i<ends.length-2?ASYM_GAP:0.004);
+    if(lo<hi&&lo<endAng) segs.push([lo,Math.min(hi,endAng)]);
+  }
+  return segs;
+}
+
+function drawTanAsymptotes(gx0,gy0,gh,toX,al,highlight){
+  TAN_ASYMS.forEach(asym=>{
+    const x=toX(asym), hot=highlight&&Math.abs(highlight-asym)<0.06;
+    ctx.save();ctx.globalAlpha=al*(hot?1:0.6);
+    ctx.strokeStyle=hot?C.tan:C.sub;ctx.lineWidth=hot?1.8:1.2;
+    ctx.setLineDash([5,5]);
+    ctx.beginPath();ctx.moveTo(x,gy0-gh*0.48);ctx.lineTo(x,gy0+gh*0.48);ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle=hot?C.tan:C.sub;
+    ctx.font="10px ui-monospace,monospace";ctx.textAlign="center";ctx.textBaseline="bottom";
+    ctx.fillText(asym===Math.PI/2?"π/2":"3π/2",x,gy0-gh*0.49);
+    if(hot){ctx.font="9px ui-monospace,monospace";ctx.fillText("undefined",x,gy0-gh*0.38);}
+    ctx.restore();
+  });
+}
+
+function strokeTanBranches(toX,toY,endAng,color,al,lw,shadow){
+  tanBranchEnds(endAng).forEach(([lo,hi])=>{
+    const n=Math.max(24,Math.floor((hi-lo)*90));
+    ctx.beginPath();
+    for(let i=0;i<=n;i++){
+      const ang=lo+(hi-lo)*i/n, val=Math.tan(ang);
+      const clip=Math.max(-TAN_YMAX,Math.min(TAN_YMAX,val));
+      const x=toX(ang), y=toY(clip);
+      if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+    }
+    ctx.stroke();
+  });
+}
+
+function drawSinCompress(lay, a, unroll, al, gx0, gw, graphGy0, ySpan){
+  const {y0,rh}=lay;
+  const beltTop=y0+rh*0.56;
+  const piW=gw*0.5;
+  const R=Math.min(piW/2,ySpan*0.92);
+  const cx=gx0+R, cy=beltTop+R+8;
+  const sweep=Math.min(a,Math.PI);
+  const toX=ang=>gx0+ang/TAU*gw;
+  const toGy=sin=>graphGy0-sin*ySpan;
+
+  ctx.save();ctx.globalAlpha=al*0.45;
+  ctx.strokeStyle=C.grid;ctx.lineWidth=1;ctx.setLineDash([3,4]);
+  ctx.beginPath();ctx.moveTo(gx0,cy);ctx.lineTo(gx0+piW,cy);ctx.stroke();
+  ctx.setLineDash([]);ctx.restore();
+
+  if(unroll<0.98){
+    ctx.save();ctx.globalAlpha=al*(1-unroll*0.75);
+    ctx.strokeStyle=C.axis;ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.arc(cx,cy,R,Math.PI,0);ctx.stroke();
+    ctx.restore();
+  }
+
+  ctx.save();ctx.globalAlpha=al;ctx.strokeStyle=C.sin;ctx.lineWidth=3;
+  ctx.shadowColor=C.sin;ctx.shadowBlur=unroll>0.5?8:4;
+  ctx.beginPath();
+  const n=Math.max(16,Math.floor(sweep*40));
+  for(let i=0;i<=n;i++){
+    const ang=i/n*sweep;
+    const cpx=cx+R*Math.cos(ang), cpy=cy-R*Math.sin(ang);
+    const gpx=toX(ang), gpy=toGy(Math.sin(ang));
+    const px=cpx+(gpx-cpx)*unroll, py=cpy+(gpy-cpy)*unroll;
+    if(i===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);
+  }
+  ctx.stroke();ctx.shadowBlur=0;
+
+  if(sweep>0.02){
+    const ang=sweep;
+    const cpx=cx+R*Math.cos(ang), cpy=cy-R*Math.sin(ang);
+    const gpx=toX(ang), gpy=toGy(Math.sin(ang));
+    const px=cpx+(gpx-cpx)*unroll, py=cpy+(gpy-cpy)*unroll;
+    ctx.setLineDash([4,4]);ctx.lineWidth=1;ctx.strokeStyle="#fff";ctx.globalAlpha=al*0.5;
+    ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(gpx,gpy);ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle=C.sin;ctx.beginPath();ctx.arc(px,py,5,0,TAU);ctx.fill();
+    ctx.fillStyle=C.dot;ctx.beginPath();ctx.arc(gpx,gpy,4,0,TAU);ctx.fill();
+  }
+  ctx.restore();
+
+  ctx.save();ctx.globalAlpha=al*0.7;ctx.fillStyle=C.sub;
+  ctx.font="10px ui-monospace,monospace";ctx.textAlign="center";
+  const msg=unroll<0.15?"unit circle: height = sin(α)"
+    :unroll<0.85?"lay arc length on the axis…":"α on x-axis → sine curve (0 to π)";
+  ctx.fillText(msg,cx+R*0.6,cy+R*1.55);
+  ctx.restore();
+}
+
+function drawGraphPanel(lay, a, row, reveal, sweep, sinUnroll){
+  const {y0,mid,rh}=lay;
+  const gx0=mid+14, gx1=S.W-12;
+  const gw=gx1-gx0, gh=rh*0.72;
+  const isSin=row.seg==="sin";
+  const showCompress=isSin&&sinUnroll>0.02;
+  const gy0=showCompress?y0+rh*0.48:y0+rh*0.62;
+  const al=Math.min(1,reveal);
+  const isTan=row.seg==="tan";
+  const yMax=isTan?TAN_YMAX:1.15;
+  const ySpan=(showCompress?rh*0.3:gh*0.45);
+
+  const toX=ang=>gx0+ang/TAU*gw;
+  const toY=v=>gy0-v/yMax*ySpan;
+
+  if(showCompress) drawSinCompress(lay,a,sinUnroll,al,gx0,gw,gy0,ySpan);
+
+  ctx.save();ctx.globalAlpha=al*0.4;
+  ctx.strokeStyle=C.grid;ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(gx0,gy0);ctx.lineTo(gx1,gy0);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(gx0,gy0-ySpan);ctx.lineTo(gx0,gy0+ySpan);ctx.stroke();
+  ctx.restore();
+
+  ctx.save();ctx.globalAlpha=al*0.55;
+  ctx.fillStyle=C.ink;ctx.font="11px ui-monospace,monospace";
+  ctx.textAlign="center";ctx.textBaseline="top";
+  ctx.fillText("α",gx0+gw*0.5,gy0+6);
+  [{a:0,l:"0"},{a:Math.PI/2,l:"π/2"},{a:Math.PI,l:"π"},{a:3*Math.PI/2,l:"3π/2"},{a:TAU,l:"2π"}]
+    .forEach(t=>ctx.fillText(t.l,toX(t.a),gy0+6));
+  ctx.textAlign="right";ctx.textBaseline="middle";
+  if(isTan){
+    ctx.fillText(String(TAN_YMAX),gx0-4,gy0-ySpan);
+    ctx.fillText("0",gx0-4,gy0);
+    ctx.fillText("−"+TAN_YMAX,gx0-4,gy0+ySpan);
+  } else {
+    ctx.fillText("1",gx0-4,gy0-ySpan);
+    ctx.fillText("−1",gx0-4,gy0+ySpan);
+  }
+  ctx.restore();
+
+  if(isTan) drawTanAsymptotes(gx0,gy0,gh,toX,al,nearTanAsym(a)?a:null);
+
+  let drawEnd=isTan?TAU:Math.min(a,sweep>0?sweep*TAU:a);
+  let traceEnd=isTan?a:drawEnd;
+  if(showCompress){
+    drawEnd=Math.PI;
+    traceEnd=Math.min(a,Math.PI);
+  }
+
+  ctx.save();ctx.globalAlpha=al*0.18;ctx.strokeStyle=row.color;ctx.lineWidth=1.5;
+  if(isTan) strokeTanBranches(toX,toY,drawEnd,row.color,al,1.5,false);
+  else{
+    ctx.beginPath();
+    for(let i=0;i<=120;i++){
+      const ang=i/120*TAU, x=toX(ang), y=toY(row.fn(ang));
+      if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  ctx.save();ctx.globalAlpha=al;ctx.strokeStyle=row.color;ctx.lineWidth=2.5;
+  ctx.shadowColor=row.color;ctx.shadowBlur=6;
+  if(isTan) strokeTanBranches(toX,toY,traceEnd,row.color,al,2.5,true);
+  else{
+    ctx.beginPath();
+    const steps=Math.max(8,Math.floor(traceEnd/TAU*160));
+    for(let i=0;i<=steps;i++){
+      const ang=i/steps*traceEnd, x=toX(ang), y=toY(row.fn(ang));
+      if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+    }
+    ctx.stroke();
+  }
+  ctx.shadowBlur=0;
+
+  const onAsym=isTan&&nearTanAsym(a);
+  if(!onAsym){
+    let fv=row.fn(a);
+    if(isTan)fv=Math.max(-TAN_YMAX,Math.min(TAN_YMAX,fv));
+    const cx=toX(a), cy=toY(fv);
+    ctx.lineWidth=3;ctx.globalAlpha=al*0.85;
+    ctx.beginPath();ctx.moveTo(cx,gy0);ctx.lineTo(cx,cy);ctx.stroke();
+    ctx.fillStyle=row.color;ctx.beginPath();ctx.arc(cx,cy,5,0,TAU);ctx.fill();
+  }
+  ctx.restore();
+}
+
+function draw(){
+  ctx.fillStyle=C.panel;ctx.fillRect(0,0,S.W,S.H);
+  const a=S.cur.a;
+  const revs=[S.cur.revSin,S.cur.revCos,S.cur.revTan];
+
+  ROWS.forEach((row,i)=>{
+    const lay=rowLayout(i);
+    ctx.save();
+    ctx.fillStyle="rgba(0,0,0,0.12)";
+    if(i>0){ctx.fillRect(0,lay.y0,S.W,1);}
+    ctx.restore();
+    if(row.seg==="tan") drawTanRatioPanel(lay,a,revs[i]);
+    else drawCirclePanel(lay,a,row,revs[i]);
+    drawGraphPanel(lay,a,row,revs[i],S.cur.sweep,S.cur.sinUnroll);
+  });
+
+  if(S.narration){
+    ctx.save();ctx.fillStyle=C.sub;ctx.font="italic 13px ui-monospace,monospace";
+    ctx.textAlign="center";ctx.textBaseline="alphabetic";
+    const lines=S.narration.split("\n"), lh=18, base=S.H-14-(lines.length-1)*lh;
+    lines.forEach((ln,i)=>ctx.fillText(ln,S.W*0.5,base+i*lh));
+    ctx.restore();
+  }
+  updateReadout(a);
+}
+
+// ---- tutorial ------------------------------------------------------------
+const STEPS=[
+  {a:0, sin:1,cos:0,tan:0,sweep:0,
+    n:"An angle α is a sweep around a circle —\nhow far you've turned from the starting direction.",
+    btn:"Next →"},
+  {a:Math.PI/4, sin:1,cos:0,tan:0,sweep:0,
+    n:"On a unit circle (radius 1), arc length = angle in radians.\nπ/4 rad sweep = 45° — the purple arc shows it.",
+    btn:"Next →"},
+  {a:Math.PI, sin:1,cos:0,tan:0,sweep:0,
+    n:"Half a turn: 180°. The arc length is π.\nThat's why π radians = 180° — same sweep, two units.",
+    btn:"Next →"},
+  {a:TAU*0.92, sin:1,cos:0,tan:0,sweep:0,
+    n:"A full turn: 360° = 2π rad — the whole circumference.\nRadians count distance swept along the rim.",
+    btn:"Next →"},
+  {a:Math.PI/4, sin:1,cos:0,tan:0,sweep:0,
+    n:"Sin(α): the vertical height to the point — shown in blue.",
+    btn:"Next →"},
+  {a:0, sin:1,cos:0,tan:0,sweep:0, unroll:1,
+    n:"On the unit circle, height at angle α is sin(α).\nLay arc length along the axis — that trace is the sine graph from 0 to π.",
+    btn:"Next →"},
+  {a:Math.PI/4, sin:1,cos:1,tan:0,sweep:0,
+    n:"Cos(α): the horizontal reach along the axis — shown in red.",
+    btn:"Next →"},
+  {a:Math.PI/4, sin:1,cos:1,tan:1,sweep:0,
+    n:"Tan(α) = sin(α) / cos(α) — a ratio of those two lengths.",
+    btn:"Next →"},
+  {a:Math.PI/2-0.08, sin:1,cos:1,tan:1,sweep:0,
+    n:"At π/2 (90°): cos = 0 so tan shoots to infinity.\nThe dotted line marks the vertical asymptote.",
+    btn:"Next →"},
+  {a:Math.PI*0.85, sin:1,cos:1,tan:1,sweep:1,
+    n:"Sweep α — sin & cos stay between −1 and 1;\ntan spikes at each π/2 asymptote.",
+    btn:"Next →"},
+  {a:Math.PI/3, sin:1,cos:1,tan:1,sweep:1,
+    n:"α in radians and degrees. Drag the slider yourself →",
+    btn:"Start exploring →"},
+];
+function applyStep(){
+  const s=STEPS[S.step];
+  S.tgt.a=s.a; S.tgt.revSin=s.sin; S.tgt.revCos=s.cos; S.tgt.revTan=s.tan; S.tgt.sweep=s.sweep;
+  S.tgt.sinUnroll=0;
+  S.unrollClock=0;
+  S.unrollAuto=!!s.unroll;
+  S.narration=s.n;
+  nextBtn.innerHTML=s.btn;
+  stepDots.querySelectorAll("i").forEach((d,i)=>d.classList.toggle("on",i===S.step));
+}
+function markDone(){try{localStorage.setItem("mathviz.trig.done","1");}catch(e){}}
+function nextStep(){
+  if(S.step>=STEPS.length-1){markDone();setMode("explore");return;}
+  S.step++;applyStep();
+}
+function startTutorial(){
+  S.mode="tutorial";S.step=0;
+  S.cur={a:0,revSin:0,revCos:0,revTan:0,sweep:0,sinUnroll:0};
+  S.unrollClock=0;S.unrollAuto=false;
+  applyStep();syncUI();
+}
+
+// ---- explore -------------------------------------------------------------
+function setAngle(a){
+  a=((a%TAU)+TAU)%TAU;
+  S.tgt.a=a; S.tgt.revSin=1; S.tgt.revCos=1; S.tgt.revTan=1; S.tgt.sweep=1;
+  S.tgt.sinUnroll=0; S.unrollAuto=false;
+  S.narration="";
+  if(S.mode==="explore") angleSlider.value=Math.round(a*180/Math.PI);
+}
+function setMode(m){
+  S.mode=m;
+  if(m==="tutorial"){startTutorial();return;}
+  setAngle(Math.PI/4);syncUI();
+}
+function syncUI(){
+  document.querySelectorAll("button.mode").forEach(b=>b.classList.toggle("active",b.dataset.mode===S.mode));
+  tutCenter.classList.toggle("hidden",S.mode!=="tutorial");
+  exploreCenter.classList.toggle("hidden",S.mode!=="explore");
+  chips.innerHTML="";
+  if(S.mode==="explore"){
+    CHIPS.forEach(c=>{
+      const b=document.createElement("button");b.className="ex";b.textContent=c.l;
+      b.onclick=()=>{setAngle(c.a);angleSlider.value=Math.round(c.a*180/Math.PI);};
+      chips.appendChild(b);
+    });
+  }
+}
+
+const tutCenter=document.getElementById("tutCenter");
+const exploreCenter=document.getElementById("exploreCenter");
+const nextBtn=document.getElementById("nextBtn");
+const stepDots=document.getElementById("stepDots");
+const radLabel=document.getElementById("radLabel");
+const degLabel=document.getElementById("degLabel");
+const sinVal=document.getElementById("sinVal");
+const cosVal=document.getElementById("cosVal");
+const tanVal=document.getElementById("tanVal");
+const angleSlider=document.getElementById("angleSlider");
+const sliderAngle=document.getElementById("sliderAngle");
+const chips=document.getElementById("chips");
+
+STEPS.forEach(()=>stepDots.insertAdjacentHTML("beforeend","<i></i>"));
+nextBtn.onclick=nextStep;
+document.querySelectorAll("button.mode").forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
+angleSlider.oninput=()=>setAngle(+angleSlider.value*Math.PI/180);
+
+cv.addEventListener("pointerdown",ev=>{
+  if(S.mode!=="explore")return;
+  S.drag=true;cv.setPointerCapture(ev.pointerId);pointerSet(ev);
+});
+cv.addEventListener("pointermove",ev=>{if(S.drag)pointerSet(ev);});
+cv.addEventListener("pointerup",()=>{S.drag=false;});
+function pointerSet(ev){
+  const r=cv.getBoundingClientRect();
+  const x=(ev.clientX-r.left)/r.width;
+  setAngle(Math.max(0,Math.min(1,x))*TAU);
+}
+
+function loop(now){
+  if(!S.lastT)S.lastT=now;
+  const dt=Math.min(0.05,(now-S.lastT)/1000);
+  S.lastT=now;
+
+  if(S.unrollAuto&&S.mode==="tutorial"){
+    S.unrollClock+=dt;
+    const t=Math.min(1,S.unrollClock/3.2);
+    S.tgt.sinUnroll=t;
+    S.tgt.a=t*Math.PI;
+  }
+
+  S.cur.a=ease(S.cur.a,S.tgt.a);
+  S.cur.revSin=ease(S.cur.revSin,S.tgt.revSin);
+  S.cur.revCos=ease(S.cur.revCos,S.tgt.revCos);
+  S.cur.revTan=ease(S.cur.revTan,S.tgt.revTan);
+  S.cur.sweep=ease(S.cur.sweep,S.tgt.sweep);
+  S.cur.sinUnroll=ease(S.cur.sinUnroll,S.tgt.sinUnroll);
+  draw();requestAnimationFrame(loop);
+}
+
+resize();startTutorial();S.lastT=performance.now();requestAnimationFrame(loop);
+addEventListener("keydown",e=>{
+  if(e.key==="1")setMode("tutorial");
+  else if(e.key==="2")setMode("explore");
+  else if(e.key===" "&&S.mode==="tutorial"){nextStep();e.preventDefault();}
+  else if(S.mode==="explore"){
+    const step=Math.PI/12;
+    if(e.key==="ArrowRight"){setAngle(S.tgt.a+step);e.preventDefault();}
+    else if(e.key==="ArrowLeft"){setAngle(S.tgt.a-step);e.preventDefault();}
+  }
+});
+</script>
+</body>
+</html>

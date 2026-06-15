@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Powers → Hypercubes → Roots</title>
+<style>
+  :root{
+    --bg:#14141d; --panel:#1a1a26; --ink:#b9b1f0; --sub:#8f87c9;
+    --accent:#9d8bff; --btn:#23233a; --btnhi:#33335a; --line:#2b2b45;
+    --dim2:#5ed3b6; --dim3:#9d8bff; --dim4:#e6b15e; --dim5:#ff7ab2;
+    --dim6:#7ac8ff; --dim7:#b8ff7a;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:#e9e6ff;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;}
+  #wrap{display:flex;flex-direction:column;height:100%;}
+  #stage{position:relative;flex:1;min-height:0;display:flex;}
+  #stageLeft,#stageRight{position:relative;flex:1;min-width:0;display:flex;flex-direction:column;}
+  #divider{width:1px;background:var(--line);flex:0 0 1px;}
+  canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab;}
+  canvas.grabbing{cursor:grabbing;}
+  #hint{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);
+    font-size:12px;color:var(--sub);opacity:0;transition:opacity .4s;
+    pointer-events:none;background:rgba(20,20,29,.6);padding:3px 10px;border-radius:6px;z-index:5;}
+  .paneLabel{position:absolute;top:12px;left:14px;color:var(--sub);font-size:11px;
+    text-transform:uppercase;letter-spacing:1.5px;background:rgba(20,20,29,.6);
+    padding:4px 9px;border-radius:6px;border:1px solid var(--line);pointer-events:none;z-index:5;}
+  .paneHeader{height:48px;flex:0 0 48px;display:flex;align-items:center;
+    justify-content:space-between;padding:0 16px;background:var(--bg);
+    border-bottom:1px solid var(--line);gap:14px;min-width:0;}
+  .paneHeader .name{font-size:18px;font-weight:bold;color:#fff;letter-spacing:.5px;
+    white-space:nowrap;text-shadow:0 0 12px rgba(157,139,255,.5);}
+  .paneHeader .formula{font-size:15px;font-weight:bold;color:#fff;
+    text-shadow:0 0 10px rgba(157,139,255,.45);white-space:nowrap;
+    text-align:right;font-family:ui-monospace,monospace;}
+  #back{position:absolute;top:12px;right:14px;color:var(--sub);font-size:12px;
+    text-decoration:none;border:1px solid var(--line);border-radius:7px;padding:5px 10px;
+    background:rgba(20,20,29,.6);z-index:6;}
+  #back:hover{color:#fff;border-color:var(--accent);}
+  #panel{padding:12px 16px 16px;background:var(--bg);border-top:1px solid var(--line);}
+  .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:7px 0;}
+  .center{justify-content:center;min-height:52px;}
+  #center{display:flex;align-items:center;justify-content:center;gap:18px;min-height:58px;}
+  .cbtn{background:linear-gradient(180deg,#4636a0,#3a2f7a);color:#fff;
+    border:1px solid var(--accent);border-radius:10px;padding:13px 28px;
+    font:inherit;font-size:16px;font-weight:bold;cursor:pointer;
+    box-shadow:0 0 16px rgba(157,139,255,.45);transition:.15s;}
+  .cbtn:hover{filter:brightness(1.12);}
+  .toggle{background:var(--btn);border:1px solid var(--line);border-radius:10px;
+    color:#e9e6ff;padding:11px 20px;font:inherit;font-size:14px;cursor:pointer;}
+  .toggle.on{border-color:var(--accent);background:#2f2760;box-shadow:0 0 12px rgba(157,139,255,.35);}
+  #stepDots{display:flex;gap:7px;}
+  #stepDots i{width:8px;height:8px;border-radius:50%;background:#33335a;display:block;}
+  #stepDots i.on{background:var(--accent);box-shadow:0 0 8px var(--accent);}
+  button.mode{background:var(--btn);color:#e9e6ff;border:1px solid var(--line);
+    border-radius:8px;padding:9px 16px;font:inherit;font-size:13px;cursor:pointer;transition:.15s;}
+  button.mode:hover{background:var(--btnhi);}
+  button.mode.active{background:#3a2f7a;border-color:var(--accent);color:#fff;box-shadow:0 0 12px rgba(157,139,255,.45);}
+  /* explore controls (overlay the left pane in place of the shape) */
+  #leftControls{position:absolute;inset:0;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;gap:26px;z-index:4;padding:24px;}
+  #leftControls .bigResult{font-size:42px;font-weight:bold;color:#fff;
+    text-shadow:0 0 22px rgba(157,139,255,.55);letter-spacing:1px;}
+  #leftControls .bigResult sup{font-size:24px;vertical-align:super;}
+  #leftControls .bigResult b{color:var(--accent);}
+  .ctrl{display:flex;flex-direction:column;gap:9px;width:min(72%,330px);}
+  .ctrl label{display:flex;justify-content:space-between;align-items:baseline;
+    color:var(--sub);font-size:12px;text-transform:uppercase;letter-spacing:1.5px;}
+  .ctrl .kv{color:#fff;font-weight:bold;font-size:16px;letter-spacing:0;}
+  .ctrl input[type=range]{-webkit-appearance:none;appearance:none;height:6px;
+    border-radius:4px;background:var(--line);outline:none;cursor:pointer;}
+  .ctrl input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;
+    width:20px;height:20px;border-radius:50%;background:var(--accent);cursor:pointer;
+    box-shadow:0 0 12px rgba(157,139,255,.7);border:2px solid #fff;}
+  .ctrl input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;
+    background:var(--accent);cursor:pointer;border:2px solid #fff;}
+  .hidden{display:none !important;}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="stage">
+    <div id="stageLeft">
+      <div class="paneHeader">
+        <span class="name" id="leftName">square</span>
+        <span class="formula" id="leftFormula">2² = 4</span>
+      </div>
+      <div style="position:relative;flex:1;min-height:0;">
+        <div class="paneLabel" id="leftLabel">Hypercube — the shape in higher dimensions</div>
+        <canvas id="c"></canvas>
+        <div id="leftControls" class="hidden">
+          <div class="bigResult"><span id="bigN">3</span><sup id="bigExp">3</sup> = <b id="bigRes">27</b></div>
+          <div class="ctrl">
+            <label>base&nbsp;n <span class="kv" id="baseVal">3</span></label>
+            <input id="baseSlider" type="range" min="2" max="6" step="1" value="3">
+          </div>
+          <div class="ctrl">
+            <label>power <span class="kv" id="powVal">3</span></label>
+            <input id="powSlider" type="range" min="1" max="6" step="1" value="3">
+          </div>
+        </div>
+        <a id="back" href="index.html">← all visualisations</a>
+      </div>
+    </div>
+    <div id="divider"></div>
+    <div id="stageRight">
+      <div class="paneHeader">
+        <span class="name" id="rightName">lengths multiplied</span>
+        <span class="formula" id="rightFormula">2 × 2 = 4</span>
+      </div>
+      <div style="position:relative;flex:1;min-height:0;">
+        <div class="paneLabel">Decomposition — n^dim as dim lengths of n, multiplied</div>
+        <canvas id="c2"></canvas>
+        <div id="hint">drag empty space to orbit</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="panel">
+    <div id="center">
+      <div id="tutCenter" class="hidden" style="display:flex;align-items:center;gap:18px;">
+        <div id="stepDots"></div>
+        <button id="nextBtn" class="cbtn">Next →</button>
+      </div>
+      <div id="exploreCenter" class="hidden" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:center;">
+        <span style="color:var(--sub);font-size:13px;">set the base &amp; power on the left — watch the lengths multiply on the right →</span>
+      </div>
+    </div>
+    <div class="row center">
+      <button class="mode active" data-mode="tutorial">Tutorial</button>
+      <button class="mode" data-mode="explore">Explore</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+// =====================================================================
+// powers.html — from 1D to N-D
+//
+// Two synchronized panels:
+//   LEFT  : hypercube projected from N-D into 2-D (rotates in extra dims)
+//   RIGHT : decomposition —  n^dim shown as n copies of n^(dim-1)
+//
+// Intuition:  2^4 = 16  is "two 8-cells (cubes) joined at every cell".
+//             2^5 = 32  is "two 16-cells (tesseracts) joined at every cell".
+//
+// The right panel makes that explicit: we just stack n copies of the
+// previous panel's shape, side by side. Counting the cells = the power.
+// =====================================================================
+
+const cv = document.getElementById("c");
+const ctx = cv.getContext("2d");
+const cv2 = document.getElementById("c2");
+const ctx2 = cv2.getContext("2d");
+const hintEl = document.getElementById("hint");
+
+const C = {
+  panel:"#1a1a26", axis:"#8d82e6", axisHot:"#c8bdff",
+  fill:"rgba(124,112,216,0.18)", edge:"#bdb1ff", dot:"#ffffff", dotGlow:"#d6ccff",
+  knob:"#9d8bff", ink:"#b9b1f0", title:"#ffffff", sub:"#9a91d6",
+  dim2:"#5ed3b6", dim3:"#9d8bff", dim4:"#e6b15e", dim5:"#ff7ab2", dim6:"#7ac8ff", dim7:"#b8ff7a",
+};
+const easeK = 0.18;
+const ease = (c,t)=>c+(t-c)*easeK;
+
+// ---- state ---------------------------------------------------------------
+const S = {
+  mode:"tutorial",
+  dim:2,                  // current dimension / power (2..7)
+  base:2,                 // the base n (tutorial is always 2; explore varies it)
+  rot:{xy:0, xz:0, xw:0, xv:0, xu:0},   // 5 rotation planes (we treat N-D rotations as a chain)
+  spin:true,              // auto-rotate?
+  cur:{}, tgt:{},         // animated dim
+  step:0, drag:null, last:null, lastT:performance.now(),
+  revealed:0,             // for tutorial: 0..1 reveal of each layer
+};
+
+// ---- dynamic projection (drop dims we don't need) -----------------------
+// A point in N-D has coords (x1,..,xN).  We rotate in the (1,2) and (1,k)
+// planes for k=3..N, then drop the (N-1)th and Nth coords.
+function rotatePt(coord, rot){
+  // coord: array of length dim, values 0 or 1
+  // rot:   {xy, xz, xw, xv, xu} — applied in that order
+  const v = coord.slice();
+  const a = rot.xy, b = rot.xz, c = rot.xw, d = rot.xv, e = rot.xu;
+  // standard 2-D rotation in plane (i,j)
+  const rot2 = (v,i,j,t)=>{ const cs=Math.cos(t),sn=Math.sin(t);
+    const x=v[i]*cs - v[j]*sn, y=v[i]*sn + v[j]*cs; v[i]=x; v[j]=y; };
+  rot2(v,0,1,a);
+  if(b) rot2(v,0,2,b);
+  if(c) rot2(v,0,3,c);
+  if(d) rot2(v,0,4,d);
+  if(e) rot2(v,0,5,e);
+  // drop the last two coordinates to project to 2-D
+  return v.slice(0, Math.max(2, v.length-2));
+}
+
+// ---- hypercube vertex / edge generation ---------------------------------
+// A dim-d hypercube has 2^d vertices.  We list them and the edges (pairs
+// differing in exactly one bit).
+function hypercubeEdges(dim){
+  const N = 1<<dim;
+  const verts = [];
+  for(let i=0;i<N;i++){
+    const c = new Array(dim);
+    for(let k=0;k<dim;k++) c[k] = (i>>k) & 1;
+    verts.push(c);
+  }
+  const edges = [];
+  for(let i=0;i<N;i++) for(let j=i+1;j<N;j++){
+    let diff = 0, lastBit = -1;
+    for(let k=0;k<dim;k++){
+      if(((i>>k)&1) !== ((j>>k)&1)){ diff++; lastBit = k; }
+    }
+    if(diff === 1) edges.push([i,j,lastBit]);
+  }
+  return {verts, edges, N};
+}
+
+// ---- canvas setup --------------------------------------------------------
+// Panes hold geometry only (W/H/VX/VY). Scale is computed live each frame
+// from the *current* eased dim, so it never goes stale across mode switches.
+function resizeOne(canvas, ctx, pane){
+  const dpr = Math.min(window.devicePixelRatio||1,2);
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  canvas.width = Math.round(w*dpr);
+  canvas.height = Math.round(h*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  pane.VX = w*0.5; pane.VY = h*0.55; pane.W = w; pane.H = h;
+}
+function resize(){
+  const leftPane = {VX:0,VY:0,W:0,H:0};
+  const rightPane = {VX:0,VY:0,W:0,H:0};
+  resizeOne(cv, ctx, leftPane);
+  resizeOne(cv2, ctx2, rightPane);
+  S.cur.pane = leftPane; S.tgt.pane = leftPane;
+  S.cur.pane2 = rightPane; S.tgt.pane2 = rightPane;
+}
+window.addEventListener("resize", resize);
+
+// ---- glow helpers --------------------------------------------------------
+function gline(ctx, x0,y0,x1,y1, color, lw, blur, alpha){
+  ctx.save();ctx.globalAlpha=alpha==null?1:alpha;ctx.strokeStyle=color;
+  ctx.lineWidth=lw;ctx.lineCap="round";ctx.shadowColor=color;ctx.shadowBlur=blur==null?8:blur;
+  ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke();ctx.restore();
+}
+function gdot(ctx, x, y, r, color, glow){
+  ctx.save();ctx.shadowColor=glow||color;ctx.shadowBlur=20;ctx.fillStyle=color||"#fff";
+  ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();ctx.shadowBlur=10;ctx.fill();ctx.restore();
+}
+
+// ---- LEFT panel: projected hypercube ------------------------------------
+function drawHypercube(reveal){
+  const pane = S.cur.pane; if(!pane) return;
+  const ctxL = ctx;
+  const w = pane.W, h = pane.H;
+  ctxL.fillStyle = C.panel; ctxL.fillRect(0,0,w,h);
+
+  // explore: the left pane is replaced by the sliders overlay — nothing to draw
+  if(S.mode === "explore") return;
+
+  const dim = Math.max(1, Math.round(S.cur.dim));
+  if(dim >= 4){ drawBeyond(ctxL, w, h, dim, reveal); return; }
+
+  const n = Math.max(2, Math.round(S.base));
+  if(dim === 1)      drawLineCells(ctxL, pane, n, reveal);
+  else if(dim === 2) drawSquareCells(ctxL, pane, n, reveal);
+  else               drawCubeCells(ctxL, pane, n, reveal);
+  drawCellLegend(ctxL, w, h, dim, reveal);
+
+  // caption (tutorial narration) — drawn on canvas, not in the header
+  if(S.cur.caption){
+    ctxL.save();
+    ctxL.fillStyle = C.sub;
+    ctxL.font = "italic 13px ui-monospace,monospace";
+    ctxL.textAlign = "left"; ctxL.textBaseline = "top";
+    const lines = S.cur.caption.split("\n");
+    lines.forEach((ln,i)=>ctxL.fillText(ln, 20, 20+i*18));
+    ctxL.restore();
+  }
+}
+function colorForDim(dim, axisBit){
+  // give each dimension its own color for edges that extend in that axis
+  if(dim === 2) return C.dim2;
+  if(dim === 3) return C.dim3;
+  const map = [C.dim2, C.dim3, C.dim4, C.dim5, C.dim6, C.dim7];
+  return map[axisBit % map.length];
+}
+function dimLabel(d){
+  return ["","line","square","cube","tesseract","penteract","hexeract","hepteract"][d] || (`${d}-cube`);
+}
+
+// ---- LEFT: subdivided unit cells (1D line, 2D square, 3D cube) -----------------
+function drawLineCells(ctx, pane, n, reveal){
+  const col = axisColor(0);
+  const al = Math.min(1, reveal);
+  const total = Math.min(pane.W, pane.H) * 0.55;
+  const unit = total / n;
+  const x0 = pane.VX - total/2, y = pane.VY;
+  ctx.save();
+  for(let i=0;i<n;i++){
+    ctx.globalAlpha = al*0.12; ctx.fillStyle = col;
+    ctx.fillRect(x0+i*unit+1, y-9, unit-2, 18);
+  }
+  ctx.globalAlpha = al;
+  ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.lineCap = "round";
+  ctx.shadowColor = col; ctx.shadowBlur = 8;
+  ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0+total, y); ctx.stroke();
+  ctx.shadowBlur = 0; ctx.lineWidth = 2;
+  for(let i=0;i<=n;i++){
+    const tx = x0+i*unit, th = (i===0||i===n)?9:6;
+    ctx.beginPath(); ctx.moveTo(tx, y-th); ctx.lineTo(tx, y+th); ctx.stroke();
+  }
+  ctx.restore();
+}
+function drawSquareCells(ctx, pane, n, reveal){
+  const xCol = axisColor(0), yCol = axisColor(1);
+  const al = Math.min(1, reveal);
+  const total = Math.min(pane.W, pane.H) * 0.62;
+  const cell = total / n;
+  const x0 = pane.VX - total/2, y0 = pane.VY - total/2;
+  ctx.save();
+  // misty white interior
+  for(let j=0;j<n;j++) for(let i=0;i<n;i++){
+    ctx.globalAlpha = al*0.05; ctx.fillStyle = "#e0dcff"; ctx.shadowBlur = 0;
+    ctx.fillRect(x0+i*cell+1, y0+j*cell+1, cell-2, cell-2);
+  }
+  ctx.lineCap = "round";
+  // x-parallel (horizontal) edges — green
+  for(let j=0;j<=n;j++){
+    const bdy = (j===0||j===n);
+    ctx.globalAlpha = al*(bdy?1:0.55);
+    ctx.strokeStyle = xCol; ctx.shadowColor = xCol; ctx.shadowBlur = bdy?6:2;
+    ctx.lineWidth = bdy?2.2:1.2;
+    ctx.beginPath(); ctx.moveTo(x0, y0+j*cell); ctx.lineTo(x0+total, y0+j*cell); ctx.stroke();
+  }
+  // y-parallel (vertical) edges — purple
+  for(let i=0;i<=n;i++){
+    const bdy = (i===0||i===n);
+    ctx.globalAlpha = al*(bdy?1:0.55);
+    ctx.strokeStyle = yCol; ctx.shadowColor = yCol; ctx.shadowBlur = bdy?6:2;
+    ctx.lineWidth = bdy?2.2:1.2;
+    ctx.beginPath(); ctx.moveTo(x0+i*cell, y0); ctx.lineTo(x0+i*cell, y0+total); ctx.stroke();
+  }
+  ctx.restore();
+}
+function drawCubeCells(ctx, pane, n, reveal){
+  const al = Math.min(1, reveal);
+  const a = Math.PI/6, cosA = Math.cos(a), sinA = Math.sin(a);
+  const rp = (x,y,z)=>[ (x - z)*cosA, (x + z)*sinA - y ];
+  let minx=1e9,maxx=-1e9,miny=1e9,maxy=-1e9;
+  for(const xv of [0,n]) for(const yv of [0,n]) for(const zv of [0,n]){
+    const [px,py]=rp(xv,yv,zv);
+    minx=Math.min(minx,px); maxx=Math.max(maxx,px);
+    miny=Math.min(miny,py); maxy=Math.max(maxy,py);
+  }
+  const fit = Math.min(pane.W*0.6/(maxx-minx), pane.H*0.58/(maxy-miny));
+  const ox = pane.VX - ((minx+maxx)/2)*fit;
+  const oy = pane.VY - ((miny+maxy)/2)*fit;
+  const P = (xv,yv,zv)=>{ const [px,py]=rp(xv,yv,zv); return [ox+px*fit, oy+py*fit]; };
+  const xCol=axisColor(0), yCol=axisColor(1), zCol=axisColor(2);
+  ctx.save(); ctx.lineJoin="round"; ctx.lineCap="round";
+
+  // Fill the 3 visible outer face regions with a misty tint, top lightest
+  const fillFace=(pts, shade)=>{
+    ctx.beginPath(); ctx.moveTo(pts[0][0],pts[0][1]);
+    for(let m=1;m<pts.length;m++) ctx.lineTo(pts[m][0],pts[m][1]);
+    ctx.closePath(); ctx.globalAlpha=al*shade; ctx.fillStyle="#c8c2ff"; ctx.shadowBlur=0; ctx.fill();
+  };
+  fillFace([P(0,n,0),P(n,n,0),P(n,n,n),P(0,n,n)], 0.10);  // top (y=n)
+  fillFace([P(n,0,0),P(n,n,0),P(n,n,n),P(n,0,n)], 0.06);  // right (x=n)
+  fillFace([P(0,0,n),P(n,0,n),P(n,n,n),P(0,n,n)], 0.04);  // left (z=n)
+
+  const edge=(p1,p2,col,bdy)=>{
+    ctx.globalAlpha=al*(bdy?1:0.45);
+    ctx.strokeStyle=col; ctx.shadowColor=col; ctx.shadowBlur=bdy?7:2;
+    ctx.lineWidth=bdy?2.2:1.2;
+    ctx.beginPath(); ctx.moveTo(p1[0],p1[1]); ctx.lineTo(p2[0],p2[1]); ctx.stroke();
+  };
+  // Top face (y=n): x-parallel lines (green) at each z; z-parallel lines (yellow) at each x
+  for(let z=0;z<=n;z++) edge(P(0,n,z), P(n,n,z), xCol, z===0||z===n);
+  for(let x=0;x<=n;x++) edge(P(x,n,0), P(x,n,n), zCol, x===0||x===n);
+  // Right face (x=n): y-parallel lines (purple) at each z; z-parallel lines (yellow) at each y
+  for(let z=0;z<=n;z++) edge(P(n,0,z), P(n,n,z), yCol, z===0||z===n);
+  for(let y=0;y<=n;y++) edge(P(n,y,0), P(n,y,n), zCol, y===0||y===n);
+  // Left face (z=n): x-parallel lines (green) at each y; y-parallel lines (purple) at each x
+  for(let y=0;y<=n;y++) edge(P(0,y,n), P(n,y,n), xCol, y===0||y===n);
+  for(let x=0;x<=n;x++) edge(P(x,0,n), P(x,n,n), yCol, x===0||x===n);
+
+  ctx.restore();
+}
+// legend: colored axis indicators
+function drawCellLegend(ctx, w, h, dim, reveal){
+  const al = Math.min(1, reveal);
+  const ly = h - 52;
+  const axisNames = ['x','y','z'];
+  ctx.save();
+  ctx.textBaseline = "middle"; ctx.lineCap = "round";
+  let lx = 20;
+  for(let k=0;k<dim&&k<3;k++){
+    const col = axisColor(k);
+    ctx.globalAlpha = al;
+    ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.shadowColor = col; ctx.shadowBlur = 5;
+    ctx.beginPath(); ctx.moveTo(lx, ly+9); ctx.lineTo(lx+16, ly+9); ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = col; ctx.font = "bold 11px ui-monospace,monospace"; ctx.textAlign = "left";
+    ctx.fillText(axisNames[k], lx+20, ly+9);
+    lx += 42;
+  }
+  ctx.fillStyle = C.sub; ctx.font = "11px ui-monospace,monospace";
+  ctx.fillText(`= one ${Array(dim).fill("1").join("×")} unit cell`, lx+4, ly+9);
+  ctx.restore();
+}
+
+// shown on the left for powers above 3, where there's no honest picture to draw
+function drawBeyond(ctxL, w, h, dim, reveal){
+  ctxL.save();
+  ctxL.globalAlpha = Math.min(1, reveal);
+  ctxL.textAlign = "center";
+  ctxL.fillStyle = "#fff";
+  ctxL.font = "bold 30px ui-monospace,monospace";
+  ctxL.shadowColor = "rgba(157,139,255,.55)"; ctxL.shadowBlur = 14;
+  ctxL.fillText(dimLabel(dim), w*0.5, h*0.44);
+  ctxL.shadowBlur = 0;
+  ctxL.fillStyle = C.sub;
+  ctxL.font = "14px ui-monospace,monospace";
+  ctxL.fillText(`${dim}D is too big to draw — but the pattern holds.`, w*0.5, h*0.44 + 38);
+  ctxL.fillText(`take the cube, stretch it one more time →`, w*0.5, h*0.44 + 60);
+  ctxL.restore();
+}
+
+// ---- RIGHT panel: rulers -------------------------------------------------
+// n^power is just `power` lengths of n multiplied together. We show one ruler
+// (a marked length of n) per factor, each tinted to match the matching axis on
+// the left, and multiply them: n × n × … = n^power.
+function axisColor(k){
+  const map = [C.dim2, C.dim3, C.dim4, C.dim5, C.dim6, C.dim7];
+  return map[k % map.length];
+}
+function drawRulers(reveal){
+  const pane = S.cur.pane2; if(!pane) return;
+  const ctxR = ctx2;
+  const w = pane.W, h = pane.H;
+  ctxR.fillStyle = C.panel; ctxR.fillRect(0,0,w,h);
+
+  const n = Math.max(2, Math.round(S.base));
+  const dimF = Math.max(1, S.cur.dim);
+  // draw whole rulers up to floor(power), plus one fading ruler for the
+  // fractional part so power changes animate smoothly.
+  const full = Math.floor(dimF + 1e-4);
+  const frac = dimF - full;
+  const count = full + (frac > 0.02 ? 1 : 0);
+
+  // layout
+  const topPad = 64, botPad = 78;
+  const avail = Math.max(40, h - topPad - botPad);
+  const rowH = Math.min(56, avail / Math.max(count, 1));
+  const rulerLen = Math.min(w * 0.5, 260);      // pixels for n units
+  const unit = rulerLen / n;
+  const x0 = (w - rulerLen) * 0.5;
+  const blockH = rowH * count;
+  const startY = topPad + (avail - blockH) * 0.5 + rowH * 0.5;
+
+  for(let k = 0; k < count; k++){
+    const y = startY + k * rowH;
+    const col = axisColor(k);
+    const a = (k === full ? frac : 1) * Math.min(1, reveal*1.2);
+    if(a <= 0.01) continue;
+    drawRuler(ctxR, x0, y, unit, n, col, a, k);
+  }
+
+  if(S.cur.caption2){
+    ctxR.save();
+    ctxR.fillStyle = C.sub;
+    ctxR.font = "italic 13px ui-monospace,monospace";
+    ctxR.textAlign = "left"; ctxR.textBaseline = "top";
+    const lines = S.cur.caption2.split("\n");
+    lines.forEach((ln,i)=>ctxR.fillText(ln, 20, 20+i*18));
+    ctxR.restore();
+  }
+}
+// one ruler: a baseline of `n` units with tick marks and faint unit cells.
+function drawRuler(ctxR, x0, y, unit, n, col, alpha, k){
+  const len = unit * n;
+  ctxR.save();
+  ctxR.globalAlpha = alpha;
+
+  // faint unit cells so the length reads as "n units"
+  for(let i = 0; i < n; i++){
+    ctxR.fillStyle = col;
+    ctxR.globalAlpha = alpha * 0.12;
+    ctxR.fillRect(x0 + i*unit + 1, y - 9, unit - 2, 18);
+  }
+
+  // baseline
+  ctxR.globalAlpha = alpha;
+  ctxR.strokeStyle = col; ctxR.lineWidth = 2.2; ctxR.lineCap = "round";
+  ctxR.shadowColor = col; ctxR.shadowBlur = 8;
+  ctxR.beginPath(); ctxR.moveTo(x0, y); ctxR.lineTo(x0 + len, y); ctxR.stroke();
+
+  // ticks (n+1 of them)
+  ctxR.shadowBlur = 0; ctxR.lineWidth = 2;
+  for(let i = 0; i <= n; i++){
+    const tx = x0 + i*unit, th = (i === 0 || i === n) ? 9 : 6;
+    ctxR.beginPath(); ctxR.moveTo(tx, y - th); ctxR.lineTo(tx, y + th); ctxR.stroke();
+  }
+
+  // labels: axis on the left, length on the right
+  ctxR.shadowBlur = 0; ctxR.fillStyle = col;
+  ctxR.font = "bold 13px ui-monospace,monospace";
+  ctxR.textBaseline = "middle";
+  ctxR.textAlign = "right";
+  ctxR.fillText(`${k===0 ? "" : "× "}`, x0 - 30, y);
+  ctxR.fillStyle = C.sub;
+  ctxR.font = "11px ui-monospace,monospace";
+  ctxR.textAlign = "left";
+  ctxR.fillText(`axis ${k+1}`, x0 + len + 14, y);
+  ctxR.fillStyle = "#fff";
+  ctxR.font = "bold 14px ui-monospace,monospace";
+  ctxR.textAlign = "right";
+  ctxR.fillText(`${n}`, x0 - 8, y);
+  ctxR.restore();
+}
+
+// ---- tutorial steps ------------------------------------------------------
+const STEPS = [
+  {
+    dim: 1, reveal: 1, rot: {xy:0,xz:0,xw:0,xv:0,xu:0},
+    caption: "Start simple: one axis, one direction.\nA line of 2 units long.\n2¹ = 2.",
+    caption2: "Just one ruler — one direction.\n2¹ = 2.",
+    btn: "Next →"
+  },
+  {
+    dim: 2, reveal: 1, rot: {xy:0,xz:0,xw:0,xv:0,xu:0},
+    caption: "Add a second axis (purple).\nStretch the line sideways — you get a square.\n2² = 4 cells.",
+    caption2: "Two rulers now, one per axis.\n2 × 2 = 4.",
+    btn: "Next →"
+  },
+  {
+    dim: 3, reveal: 1, rot: {xy:-0.6,xz:0.6,xw:0,xv:0,xu:0},
+    caption: "Add a third axis (yellow).\nStretch the square into depth — you get a cube.\n2³ = 8 little cubes.",
+    caption2: "Three rulers, one per axis.\n2 × 2 × 2 = 8.",
+    btn: "Next →"
+  },
+  {
+    dim: 4, reveal: 1, rot: {xy:-0.5,xz:0.55,xw:0.7,xv:0,xu:0},
+    caption: "We can't draw a 4th axis —\nbut the rule is the same:\ntake the cube and multiply\nby the length one more time.\n2⁴ = 16.",
+    caption2: "Just like the cube was the square\ntimes the length — the tesseract\nis the cube times the length.\n2 × 2 × 2 × 2 = 16.",
+    btn: "Next →"
+  },
+  {
+    dim: 5, reveal: 1, rot: {xy:-0.5,xz:0.5,xw:0.6,xv:0.7,xu:0},
+    caption: "A 5th axis. Same trick.\nEach new power adds one more\nlength to multiply.\n2⁵ = 32.",
+    caption2: "Five rulers now, each length 2.\nEvery new power multiplies by the original length, in this case 2.\n2 × 2 × 2 × 2 × 2 = 32.",
+    btn: "Next →"
+  },
+  {
+    dim: 7, reveal: 1, rot: {xy:-0.5,xz:0.5,xw:0.6,xv:0.5,xu:0.6},
+    caption: "We can keep going. 7 lengths.\nThe pattern doesn't break —\nthe power just counts how many\ntwos we multiply.\n2⁷ = 128.",
+    caption2: "One ruler per power — seven of them.\nThe power just counts the rulers.\n2⁷ = 128.",
+    btn: "Start exploring →"
+  },
+];
+function applyStep(){
+  const s = STEPS[S.step];
+  S.tgt.dim = s.dim; S.tgt.revealed = s.reveal;
+  S.tgt.rot = {...s.rot};
+  S.cur.caption = s.caption;
+  S.cur.caption2 = s.caption2;
+  nextBtn.innerHTML = s.btn;
+  stepDots.querySelectorAll("i").forEach((d,i)=>d.classList.toggle("on", i===S.step));
+  updateHeaders();
+}
+function nextStep(){
+  if(S.step >= STEPS.length-1){ markDiscovered(); setMode("explore"); return; }
+  S.step++; applyStep();
+}
+function startTutorial(){
+  S.mode = "tutorial"; S.step = 0; S.base = 2;
+  S.cur.dim = 1; S.cur.revealed = 0; S.cur.rot = {xy:0,xz:0,xw:0,xv:0,xu:0};
+  applyStep(); syncUI();
+  setTimeout(()=>{ resize(); }, 50);
+}
+function markDiscovered(){ try{localStorage.setItem("mathviz.powers.done","1");}catch(e){} }
+
+// ---- explore mode --------------------------------------------------------
+// Explore replaces the left shape with two sliders (base n and power) and
+// drives the rulers on the right: n × n × … = n^power.
+function applyExplore(){
+  S.cur.caption = "";
+  S.cur.caption2 = "";
+  S.tgt.revealed = 1;
+  updateExploreBig();
+}
+function updateExploreBig(){
+  const p = Math.round(S.tgt.dim), n = Math.round(S.base);
+  bigN.textContent = n;
+  bigExp.textContent = p;
+  bigRes.textContent = Math.pow(n, p);
+  bigRes.style.color = colorForDim(Math.min(7, p), 0);
+  updateHeaders();
+}
+function updateHeaders(){
+  const p = Math.max(1, Math.round(S.tgt.dim));
+  const n = Math.max(2, Math.round(S.base));
+  const c = colorForDim(Math.min(7, p), 0);
+  // left header
+  leftName.textContent = dimLabel(p);
+  leftFormula.textContent = `${n}^${p} = ${Math.pow(n, p)}`;
+  leftName.style.color = "#fff";
+  leftFormula.style.color = c;
+  // right header: "n × n × … = result"
+  const factors = p <= 5
+    ? Array(p).fill(`${n}`).join(" × ")
+    : `${n} × … × ${n}`;
+  rightName.textContent = "lengths multiplied";
+  rightFormula.textContent = `${factors} = ${Math.pow(n, p)}`;
+  rightFormula.style.color = c;
+}
+
+// ---- mode switching ------------------------------------------------------
+function setMode(m){
+  S.mode = m;
+  if(m === "tutorial"){ startTutorial(); return; }
+  if(m === "explore"){
+    S.base = +baseSlider.value;
+    S.tgt.dim = +powSlider.value;
+    baseVal.textContent = S.base;
+    powVal.textContent = powSlider.value;
+    S.tgt.revealed = 1;
+    applyExplore();
+    syncUI();
+  }
+}
+function syncUI(){
+  document.querySelectorAll("button.mode").forEach(b =>
+    b.classList.toggle("active", b.dataset.mode === S.mode));
+  tutCenter.classList.toggle("hidden", S.mode !== "tutorial");
+  exploreCenter.classList.toggle("hidden", S.mode !== "explore");
+  leftControls.classList.toggle("hidden", S.mode !== "explore");
+  leftLabel.classList.toggle("hidden", S.mode === "explore");
+  leftLabel.textContent = "Hypercube — the shape in higher dimensions";
+  hintEl.style.opacity = 0;   // dragging is no longer the interaction
+}
+
+// ---- UI refs -------------------------------------------------------------
+const tutCenter = document.getElementById("tutCenter");
+const exploreCenter = document.getElementById("exploreCenter");
+const nextBtn = document.getElementById("nextBtn");
+const stepDots = document.getElementById("stepDots");
+const leftControls = document.getElementById("leftControls");
+const leftLabel = document.getElementById("leftLabel");
+const baseSlider = document.getElementById("baseSlider");
+const powSlider = document.getElementById("powSlider");
+const baseVal = document.getElementById("baseVal");
+const powVal = document.getElementById("powVal");
+const bigN = document.getElementById("bigN");
+const bigExp = document.getElementById("bigExp");
+const bigRes = document.getElementById("bigRes");
+const leftName = document.getElementById("leftName");
+const leftFormula = document.getElementById("leftFormula");
+const rightName = document.getElementById("rightName");
+const rightFormula = document.getElementById("rightFormula");
+
+STEPS.forEach(()=>stepDots.insertAdjacentHTML("beforeend","<i></i>"));
+nextBtn.onclick = nextStep;
+document.querySelectorAll("button.mode").forEach(b => b.onclick = ()=>setMode(b.dataset.mode));
+
+// explore sliders
+baseSlider.addEventListener("input", () => {
+  S.base = +baseSlider.value; baseVal.textContent = baseSlider.value;
+  applyExplore();
+});
+powSlider.addEventListener("input", () => {
+  S.tgt.dim = +powSlider.value; powVal.textContent = powSlider.value;
+  applyExplore();
+});
+
+// ---- pointer drag (left pane) — orbit extra-dim rotations ---------------
+function paneFromEvent(ev, canvas){
+  const r = canvas.getBoundingClientRect();
+  return {x: ev.clientX-r.left, y: ev.clientY-r.top};
+}
+cv.addEventListener("pointerdown", ev => {
+  if(S.mode === "tutorial") return;
+  S.drag = "orbit"; S.last = paneFromEvent(ev, cv);
+  cv.classList.add("grabbing");
+  cv.setPointerCapture(ev.pointerId);
+});
+cv.addEventListener("pointermove", ev => {
+  if(S.drag !== "orbit") return;
+  const p = paneFromEvent(ev, cv);
+  const dx = p.x - S.last.x, dy = p.y - S.last.y;
+  S.last = p;
+  // drag horizontal -> rotate (xy), vertical -> rotate (xz); extra dims get
+  // their own slow drift
+  S.tgt.rot.xy = (S.tgt.rot.xy||0) - dx*0.008;
+  S.tgt.rot.xz = (S.tgt.rot.xz||0) + dy*0.008;
+  // also bleed a little into higher-dim rotations for liveliness
+  S.tgt.rot.xw = (S.tgt.rot.xw||0) - dx*0.004;
+  S.tgt.rot.xv = (S.tgt.rot.xv||0) + dy*0.004;
+  S.cur.rot = {...S.tgt.rot};
+});
+cv.addEventListener("pointerup", () => { S.drag = null; cv.classList.remove("grabbing"); });
+
+// also support orbit on right pane
+cv2.addEventListener("pointerdown", ev => {
+  if(S.mode === "tutorial") return;
+  S.drag = "orbit2"; S.last = paneFromEvent(ev, cv2);
+  cv2.classList.add("grabbing");
+  cv2.setPointerCapture(ev.pointerId);
+});
+cv2.addEventListener("pointermove", ev => {
+  if(S.drag !== "orbit2") return;
+  const p = paneFromEvent(ev, cv2);
+  const dx = p.x - S.last.x, dy = p.y - S.last.y;
+  S.last = p;
+  S.tgt.rot.xy = (S.tgt.rot.xy||0) - dx*0.008;
+  S.tgt.rot.xz = (S.tgt.rot.xz||0) + dy*0.008;
+  S.cur.rot = {...S.tgt.rot};
+});
+cv2.addEventListener("pointerup", () => { S.drag = null; cv2.classList.remove("grabbing"); });
+
+// ---- auto-rotation in tutorial ------------------------------------------
+let tutorialSpin = 0;
+function autoSpin(dt){
+  if(S.spin && S.mode === "tutorial" && !S.drag){
+    tutorialSpin += dt;
+    // gentle rotation across all active planes
+    const d = S.cur.dim;
+    if(d >= 2) S.tgt.rot.xy = Math.sin(tutorialSpin*0.4)*0.4;
+    if(d >= 3) S.tgt.rot.xz = Math.cos(tutorialSpin*0.35)*0.5 + 0.3;
+    if(d >= 4) S.tgt.rot.xw = Math.sin(tutorialSpin*0.5)*0.6;
+    if(d >= 5) S.tgt.rot.xv = Math.cos(tutorialSpin*0.45)*0.6;
+    if(d >= 6) S.tgt.rot.xu = Math.sin(tutorialSpin*0.55)*0.6;
+  }
+}
+
+// ---- main loop -----------------------------------------------------------
+function loop(now){
+  const dt = Math.min(0.05, (now-S.lastT)/1000); S.lastT = now;
+  autoSpin(dt);
+
+  // ease dim
+  S.cur.dim = S.cur.dim + (S.tgt.dim - S.cur.dim)*0.18;
+  S.cur.revealed = S.cur.revealed + (S.tgt.revealed - S.cur.revealed)*0.18;
+  // ease rotations
+  for(const k of Object.keys(S.tgt.rot)){
+    if(S.cur.rot[k] === undefined) S.cur.rot[k] = 0;
+    S.cur.rot[k] = S.cur.rot[k] + (S.tgt.rot[k] - S.cur.rot[k])*0.22;
+  }
+  drawHypercube(S.cur.revealed);
+  drawRulers(S.cur.revealed);
+  requestAnimationFrame(loop);
+}
+
+// ---- kickoff -------------------------------------------------------------
+resize();
+// initialize cur/tgt properly
+S.cur = { dim:1, revealed:0, rot:{xy:0,xz:0,xw:0,xv:0,xu:0}, caption:"", caption2:"",
+          pane:null, pane2:null };
+S.tgt = { dim:2, revealed:0, rot:{xy:0,xz:0,xw:0,xv:0,xu:0} };
+setTimeout(()=>{ resize(); startTutorial(); requestAnimationFrame(loop); }, 30);
+
+window.addEventListener("keydown", e => {
+  if(e.key === "1") setMode("tutorial");
+  else if(e.key === "2") setMode("explore");
+  else if(e.key === " "){ if(S.mode==="tutorial") nextStep(); e.preventDefault(); }
+  else if((e.key === "ArrowRight" || e.key === "ArrowLeft") && S.mode === "explore"){
+    const step = e.key === "ArrowRight" ? 1 : -1;
+    const p = Math.min(+powSlider.max, Math.max(+powSlider.min, Math.round(S.tgt.dim)+step));
+    powSlider.value = p; powVal.textContent = p; S.tgt.dim = p; applyExplore();
+  }
+  else if((e.key === "ArrowUp" || e.key === "ArrowDown") && S.mode === "explore"){
+    const step = e.key === "ArrowUp" ? 1 : -1;
+    const n = Math.min(+baseSlider.max, Math.max(+baseSlider.min, Math.round(S.base)+step));
+    baseSlider.value = n; baseVal.textContent = n; S.base = n; applyExplore();
+    e.preventDefault();
+  }
+});
+</script>
+</body>
+</html>

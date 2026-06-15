@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>math-viz · fractions</title>
+<style>
+  :root{
+    --bg:#0f0f17; --line:#2b2b45; --lock:#3a3658; --sub:#8f87c9;
+    --frac:#ff9f6b; --frac-glow:rgba(255,159,107,.55);
+    --algebra:#5ed3b6;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%;color:#e9e6ff;
+    background:radial-gradient(120% 90% at 50% -5%, #1b1838 0%, #0f0f17 55%) fixed;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;}
+  body{display:flex;flex-direction:column;align-items:center;padding:38px 16px 60px;}
+  h1{font-size:26px;margin:0;letter-spacing:1px;}
+  .tag{color:var(--sub);font-size:13px;margin:6px 0 4px;text-align:center;max-width:520px;line-height:1.45;}
+  .nav{display:flex;gap:12px;margin-bottom:8px;flex-wrap:wrap;justify-content:center;}
+  .nav a{color:var(--sub);font-size:11px;text-decoration:none;border:1px solid var(--line);
+    border-radius:6px;padding:3px 9px;}
+  .nav a:hover{color:#fff;}
+  #sky{position:fixed;inset:0;z-index:-1;pointer-events:none;}
+  #tree{position:relative;width:640px;height:560px;max-width:96vw;}
+  svg.links{position:absolute;inset:0;width:100%;height:100%;overflow:visible;}
+  .node{position:absolute;width:128px;transform:translate(-50%,-50%);text-align:center;
+    text-decoration:none;color:inherit;}
+  .ring{width:76px;height:76px;margin:0 auto;border-radius:50%;position:relative;
+    display:flex;align-items:center;justify-content:center;
+    background:radial-gradient(circle at 50% 36%, #241f44, #14121d);
+    border:2px solid var(--frac);box-shadow:0 0 20px var(--frac-glow);transition:.18s;}
+  .node.locked .ring{border-color:var(--lock);box-shadow:none;filter:grayscale(.55);
+    background:radial-gradient(circle at 50% 36%, #1d1d2a, #131320);}
+  .node.core .ring{width:64px;height:64px;}
+  .node.avail:hover .ring{transform:scale(1.08);box-shadow:0 0 32px var(--frac-glow);}
+  .node.locked{cursor:not-allowed;} .node.avail{cursor:pointer;}
+  .label{margin-top:9px;font-size:13.5px;font-weight:bold;}
+  .node.locked .label{color:var(--lock);}
+  .sublabel{font-size:10.5px;color:var(--sub);margin-top:2px;line-height:1.35;min-height:26px;padding:0 4px;}
+  .node.locked .sublabel{color:var(--lock);}
+  .badge{position:absolute;bottom:-5px;right:-5px;width:24px;height:24px;border-radius:50%;
+    background:#13131d;display:flex;align-items:center;justify-content:center;font-size:12px;}
+  .badge.lock{border:1px solid var(--lock);color:var(--sub);}
+  .badge.check{border:1px solid var(--frac);color:var(--frac);box-shadow:0 0 9px var(--frac-glow);}
+  .glyph{width:42px;height:42px;display:block;}
+  .pulse .ring{animation:pulse 1.3s ease-out 3;}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 var(--frac-glow)}100%{box-shadow:0 0 0 24px rgba(255,159,107,0)}}
+  footer{color:var(--sub);font-size:12px;margin-top:18px;text-align:center;line-height:1.5;}
+  #toast{position:fixed;top:16px;left:50%;transform:translateX(-50%);
+    background:#3d2a1f;border:1px solid var(--frac);border-radius:10px;padding:9px 18px;
+    font-size:13px;color:#fff;box-shadow:0 0 22px var(--frac-glow);
+    opacity:0;transition:opacity .4s, transform .4s;pointer-events:none;}
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(6px);}
+</style>
+</head>
+<body>
+  <canvas id="sky"></canvas>
+  <div id="toast"></div>
+  <div class="nav">
+    <a href="index.html">← main skill tree</a>
+    <a href="#" id="reset">reset progress</a>
+  </div>
+  <h1>fractions</h1>
+  <p class="tag">cut wholes into equal slices — the bottom counts the cuts, the top counts how many you have</p>
+  <div id="tree"><svg class="links" id="links" viewBox="0 0 640 560"></svg></div>
+  <footer>finish each lesson's tutorial to unlock the next.<br>adding/subtracting and decimals open together after equivalents.</footer>
+
+<script>
+"use strict";
+const COL={c:"#ff9f6b",g:"rgba(255,159,107,.55)"};
+
+const NODES=[
+  {id:"proper", title:"Proper", file:"fractions-proper.html", core:true,
+     x:320,y:65, sub:"a portion of one whole"},
+  {id:"improper", title:"Improper", file:"fractions-improper.html", requires:"proper",
+     x:320,y:175, sub:"more than one whole"},
+  {id:"equivalent", title:"Equivalent", file:"fractions-equivalent.html", requires:"improper",
+     x:320,y:285, sub:"same amount, different cuts"},
+  {id:"add", title:"Add & Subtract", file:"fractions-add.html", requires:"equivalent",
+     x:195,y:430, sub:"same-sized slices first"},
+  {id:"decimal", title:"Decimals", file:"fractions-decimal.html", requires:"equivalent",
+     x:445,y:430, sub:"denominator → power of 10"},
+];
+const EDGES=NODES.filter(n=>n.requires).map(n=>[n.requires,n.id]);
+
+const flag=(id,k)=>{try{return localStorage.getItem("mathviz.fractions-"+id+"."+k)==="1";}catch(e){return false;}};
+const setFlag=(id,k)=>{try{localStorage.setItem("mathviz.fractions-"+id+"."+k,"1");}catch(e){}};
+const byId=id=>NODES.find(n=>n.id===id);
+const isDone=id=>{const n=byId(id);return !!(n&&(n.core||flag(id,"done")));};
+const unlocked=n=>!n.requires||isDone(n.requires);
+
+const tree=document.getElementById("tree"), links=document.getElementById("links"),
+      toastEl=document.getElementById("toast");
+
+EDGES.forEach(([from,to])=>{
+  const A=byId(from),B=byId(to),lit=isDone(from);
+  const mx=(A.x+B.x)/2,my=(A.y+B.y)/2, dx=B.x-A.x,dy=B.y-A.y,len=Math.hypot(dx,dy)||1;
+  const cx=mx-dy/len*22, cy=my+dx/len*22;
+  const path=document.createElementNS("http://www.w3.org/2000/svg","path");
+  path.setAttribute("d",`M ${A.x} ${A.y} Q ${cx} ${cy} ${B.x} ${B.y}`);
+  path.setAttribute("fill","none");
+  path.setAttribute("stroke",lit?COL.c:"#262642");
+  path.setAttribute("stroke-width",lit?3:2);
+  path.setAttribute("stroke-dasharray",lit?"0":"4 8");
+  path.setAttribute("stroke-linecap","round");
+  if(lit)path.setAttribute("filter",`drop-shadow(0 0 5px ${COL.g})`);
+  links.appendChild(path);
+});
+
+const toastQueue=[];
+NODES.forEach(n=>{
+  const open=unlocked(n), playable=open&&n.file;
+  const el=document.createElement(playable?"a":"div");
+  const cls=n.core?"core":(open?(playable?"avail":"locked"):"locked");
+  el.className="node "+cls;
+  el.style.setProperty("--frac",COL.c); el.style.setProperty("--frac-glow",COL.g);
+  el.style.left=n.x+"px"; el.style.top=n.y+"px";
+  if(playable)el.href=n.file;
+  let badge="";
+  if(!open) badge=`<div class="badge lock">🔒</div>`;
+  else if(n.core) badge="";
+  else if(isDone(n.id)) badge=`<div class="badge check">✓</div>`;
+  const sub=open?n.sub:`needs ${byId(n.requires).title}`;
+  el.innerHTML=`<div class="ring">${glyph(n.id)}${badge}</div>
+    <div class="label">${n.title}</div><div class="sublabel">${sub}</div>`;
+  tree.appendChild(el);
+  if(open&&n.requires&&!n.core&&!flag(n.id,"seen")){
+    el.classList.add("pulse"); toastQueue.push(`✦ ${n.title} unlocked`); setFlag(n.id,"seen");
+  }
+});
+
+if(toastQueue.length){let i=0;const show=()=>{
+  if(i>=toastQueue.length){toastEl.classList.remove("show");return;}
+  toastEl.textContent=toastQueue[i++];toastEl.classList.add("show");
+  setTimeout(()=>{toastEl.classList.remove("show");setTimeout(show,380);},2100);};
+  setTimeout(show,500);}
+
+document.getElementById("reset").onclick=e=>{e.preventDefault();
+  NODES.forEach(n=>{try{
+    localStorage.removeItem("mathviz.fractions-"+n.id+".done");
+    localStorage.removeItem("mathviz.fractions-"+n.id+".seen");
+  }catch(_){}});location.reload();};
+
+function glyph(id){
+  if(id==="proper") return `<svg class="glyph" viewBox="0 0 42 42"><circle cx="21" cy="21" r="14" fill="rgba(255,159,107,.2)" stroke="#ff9f6b" stroke-width="1.5"/><path d="M21 7 A14 14 0 0 1 21 35 Z" fill="rgba(255,159,107,.55)"/></svg>`;
+  if(id==="improper") return `<svg class="glyph" viewBox="0 0 42 42"><circle cx="14" cy="21" r="10" fill="rgba(255,159,107,.55)" stroke="#ff9f6b" stroke-width="1.2"/><circle cx="28" cy="21" r="10" fill="rgba(255,159,107,.2)" stroke="#ff9f6b" stroke-width="1.2"/><path d="M28 11 A10 10 0 0 1 28 31 Z" fill="rgba(255,159,107,.45)"/></svg>`;
+  if(id==="equivalent") return `<svg class="glyph" viewBox="0 0 42 42"><circle cx="13" cy="21" r="9" fill="rgba(255,159,107,.5)" stroke="#ff9f6b" stroke-width="1.2"/><path d="M13 12 A9 9 0 0 1 13 30 Z" fill="rgba(255,159,107,.35)"/><circle cx="29" cy="21" r="9" fill="none" stroke="#ff9f6b" stroke-width="1.2"/><line x1="29" y1="12" x2="29" y2="30" stroke="#ff9f6b" stroke-width="1"/><line x1="29" y1="21" x2="38" y2="21" stroke="#ff9f6b" stroke-width="1"/></svg>`;
+  if(id==="add") return `<svg class="glyph" viewBox="0 0 42 42"><text x="21" y="27" font-family="monospace" font-size="22" font-weight="bold" fill="#ff9f6b" text-anchor="middle">+</text></svg>`;
+  return `<svg class="glyph" viewBox="0 0 42 42"><text x="21" y="27" font-family="monospace" font-size="16" font-weight="bold" fill="#ff9f6b" text-anchor="middle">0.5</text></svg>`;
+}
+
+const sky=document.getElementById("sky"),sc=sky.getContext("2d");let stars=[];
+function initSky(){sky.width=innerWidth;sky.height=innerHeight;stars=[];
+  for(let i=0;i<70;i++)stars.push({x:Math.random()*innerWidth,y:Math.random()*innerHeight,
+    r:Math.random()*1.2+0.2,a:Math.random()*0.4+0.1,t:Math.random()*6.28,sp:Math.random()*0.02+0.005});}
+function drawSky(){sc.clearRect(0,0,sky.width,sky.height);
+  stars.forEach(s=>{s.t+=s.sp;const a=s.a*(0.6+0.4*Math.sin(s.t));
+    sc.beginPath();sc.arc(s.x,s.y,s.r,0,7);sc.fillStyle=`rgba(255,180,140,${a})`;sc.fill();});
+  requestAnimationFrame(drawSky);}
+addEventListener("resize",initSky);initSky();drawSky();
+</script>
+</body>
+</html>

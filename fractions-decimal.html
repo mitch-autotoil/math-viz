@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Fractions → Decimals</title>
+<style>
+  :root{--bg:#14141d;--panel:#1a1a26;--sub:#8f87c9;--accent:#ff9f6b;--btn:#23233a;--line:#2b2b45;--algebra:#5ed3b6;}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:var(--bg);color:#e9e6ff;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;}
+  #wrap{display:flex;flex-direction:column;height:100%;}
+  #stage{position:relative;flex:1;min-height:0;display:flex;}
+  #stageLeft,#stageRight{flex:1;min-width:0;position:relative;display:flex;flex-direction:column;}
+  #divider{width:1px;background:var(--line);}
+  canvas{display:block;width:100%;flex:1;min-height:0;}
+  .paneLabel{position:absolute;top:52px;left:12px;font-size:10px;color:var(--sub);text-transform:uppercase;letter-spacing:1.2px;pointer-events:none;}
+  .paneHeader{height:44px;flex:0 0 44px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;border-bottom:1px solid var(--line);}
+  .paneHeader .formula{font-size:15px;font-weight:bold;color:#fff;}
+  #back{position:absolute;top:12px;right:14px;color:var(--sub);font-size:12px;text-decoration:none;border:1px solid var(--line);border-radius:7px;padding:5px 10px;background:rgba(20,20,29,.6);z-index:6;}
+  #panel{padding:12px 16px 16px;border-top:1px solid var(--line);}
+  .row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin:6px 0;}
+  #center{display:flex;align-items:center;justify-content:center;gap:18px;min-height:58px;}
+  .cbtn{background:linear-gradient(180deg,#a85a2a,#7a3f1a);color:#fff;border:1px solid var(--accent);border-radius:10px;padding:13px 28px;font:inherit;font-size:16px;font-weight:bold;cursor:pointer;}
+  #stepDots{display:flex;gap:7px;}#stepDots i{width:8px;height:8px;border-radius:50%;background:#33335a;display:block;}
+  #stepDots i.on{background:var(--accent);}
+  button.mode{background:var(--btn);color:#e9e6ff;border:1px solid var(--line);border-radius:8px;padding:9px 16px;font:inherit;font-size:13px;cursor:pointer;}
+  button.mode.active{background:#3d2a1f;border-color:var(--accent);color:#fff;}
+  .ctrl{display:flex;flex-direction:column;gap:6px;min-width:140px;}
+  .ctrl label{display:flex;justify-content:space-between;color:var(--sub);font-size:11px;text-transform:uppercase;}
+  .ctrl .kv{color:#fff;font-weight:bold;}
+  .ctrl input[type=range]{-webkit-appearance:none;height:6px;border-radius:4px;background:var(--line);}
+  .ctrl input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--accent);border:2px solid #fff;}
+  button.ex{background:transparent;border:1px solid var(--line);color:#b9b1f0;border-radius:6px;padding:5px 10px;font:inherit;font-size:12px;cursor:pointer;}
+  .hidden{display:none !important;}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="stage">
+    <div id="stageLeft">
+      <div class="paneHeader"><span class="formula" id="leftFormula">1/2</span></div>
+      <div style="position:relative;flex:1;min-height:0;display:flex;flex-direction:column;">
+        <div class="paneLabel">the fraction</div>
+        <canvas id="c"></canvas>
+      </div>
+    </div>
+    <div id="divider"></div>
+    <div id="stageRight">
+      <div class="paneHeader"><span class="formula" id="rightFormula">= 0.5</span></div>
+      <div style="position:relative;flex:1;min-height:0;display:flex;flex-direction:column;">
+        <div class="paneLabel">scale denominator to 10, 100…</div>
+        <canvas id="c2"></canvas>
+      </div>
+    </div>
+    <a id="back" href="fractions.html">← fractions</a>
+  </div>
+  <div id="panel">
+    <div id="center">
+      <div id="tutCenter" style="display:flex;gap:18px;align-items:center;"><div id="stepDots"></div><button id="nextBtn" class="cbtn">Next →</button></div>
+      <div id="exploreCenter" class="hidden row" style="width:100%;">
+        <div class="ctrl"><label>numerator <span class="kv" id="numVal">1</span></label><input id="numSlider" type="range" min="1" max="9" value="1"></div>
+        <div class="ctrl"><label>denominator <span class="kv" id="denVal">2</span></label><input id="denSlider" type="range" min="2" max="12" value="2"></div>
+      </div>
+    </div>
+    <div class="row" id="examples"></div>
+    <div class="row"><button class="mode active" data-mode="tutorial">Tutorial</button><button class="mode" data-mode="explore">Explore</button></div>
+  </div>
+</div>
+<script>
+"use strict";
+const cv=document.getElementById("c"),ctx=cv.getContext("2d");
+const cv2=document.getElementById("c2"),ctx2=cv2.getContext("2d");
+const C={panel:"#1a1a26",crust:"#c4a574",fill:"rgba(255,159,107,0.62)",empty:"rgba(60,50,70,0.35)",
+  line:"#ff9f6b",sub:"#8f87c9",ten:"#5ed3b6",ink:"#b9b1f0"};
+const TAU=Math.PI*2,START=-Math.PI/2,ease=(c,t)=>c+(t-c)*0.18;
+const gcd=(a,b)=>{a=Math.abs(a);b=Math.abs(b);while(b){const t=b;b=a%b;a=t;}return a||1;};
+
+const S={mode:"tutorial",step:0,p:1,q:2,cur:{p:1,q:2,scale:1,reveal:0},tgt:{p:1,q:2,scale:1,reveal:1},narration:"",pane:{},pane2:{}};
+
+function resizeOne(canvas,ctx,pane){
+  const dpr=Math.min(devicePixelRatio||1,2),w=canvas.clientWidth,h=canvas.clientHeight;
+  canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);pane.W=w;pane.H=h;
+}
+function resize(){resizeOne(cv,ctx,S.pane);resizeOne(cv2,ctx2,S.pane2);}
+addEventListener("resize",resize);
+
+function isTerminating(q){
+  let d=q;while(d%2===0)d/=2;while(d%5===0)d/=5;return d===1;
+}
+function scaleToPower10(p,q){
+  const g=gcd(p,q);let n=p/g,d=q/g;
+  if(!isTerminating(d))return{terminating:false,n,p,q,d,scale:1,den10:d};
+  let den=d,num=n,mult=1;
+  while(den%10!==0){
+    if(den%2===0){den/=2;mult*=5;}
+    else if(den%5===0){den/=5;mult*=2;}
+  }
+  return{terminating:true,n:num*mult,q:d,num:num*mult,den:den,scale:mult,den10:den};
+}
+function decimalStr(p,q){
+  const info=scaleToPower10(p,q);
+  if(info.terminating){
+    const places=Math.log10(info.den10);
+    return(info.num/info.den10).toFixed(places).replace(/\.?0+$/,"");
+  }
+  const v=p/q, s=String(v);
+  if(s.length>8)return s.slice(0,7)+"…";
+  return s;
+}
+
+function drawPizza(ctx,pane,p,q,reveal){
+  const w=pane.W,h=pane.H,al=Math.min(1,reveal),r=Math.min(w,h)*0.28;
+  ctx.fillStyle=C.panel;ctx.fillRect(0,0,w,h);
+  ctx.save();ctx.globalAlpha=al;
+  const cx=w*0.5,cy=h*0.52;
+  ctx.beginPath();ctx.arc(cx,cy,r+5,0,TAU);ctx.fillStyle=C.crust;ctx.fill();
+  for(let i=0;i<q;i++){
+    const a0=START+i/q*TAU,a1=START+(i+1)/q*TAU;
+    ctx.beginPath();ctx.moveTo(cx,cy);ctx.arc(cx,cy,r,a0,a1);ctx.closePath();
+    ctx.fillStyle=i<p?C.fill:C.empty;ctx.fill();
+    ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+Math.cos(a0)*r,cy+Math.sin(a0)*r);
+    ctx.strokeStyle=C.line;ctx.lineWidth=1.2;ctx.stroke();
+  }
+  ctx.beginPath();ctx.arc(cx,cy,r,0,TAU);ctx.strokeStyle=C.line;ctx.lineWidth=2;ctx.stroke();
+  ctx.restore();
+}
+
+function drawScalePane(reveal){
+  const pane=S.pane2,w=pane.W,h=pane.H;
+  ctx2.fillStyle=C.panel;ctx2.fillRect(0,0,w,h);
+  const p=Math.round(S.cur.p),q=Math.max(2,Math.round(S.cur.q));
+  const info=scaleToPower10(p,q);
+  const al=Math.min(1,reveal);
+  const y0=h*0.35,len=Math.min(w*0.75,320),x0=(w-len)*0.5,unit=len/q;
+
+  ctx2.save();ctx2.globalAlpha=al;
+  for(let i=0;i<q;i++){
+    ctx2.fillStyle=i<p?C.fill:C.empty;
+    ctx2.fillRect(x0+i*unit+1,y0-18,unit-2,36);
+    ctx2.strokeStyle=C.line;ctx2.strokeRect(x0+i*unit,y0-18,unit,36);
+  }
+  ctx2.fillStyle="#fff";ctx2.font="bold 14px ui-monospace,monospace";ctx2.textAlign="center";
+  ctx2.fillText(`${p}/${q}`,w*0.5,y0-32);
+
+  if(S.cur.scale>1.02&&info.terminating){
+    const sq=q*info.scale, sp=p*info.scale, u2=len/sq;
+    ctx2.globalAlpha=al*0.85;ctx2.strokeStyle=C.ten;ctx2.setLineDash([4,3]);
+    for(let i=0;i<=sq;i++){ctx2.beginPath();ctx2.moveTo(x0+i*u2,y0-22);ctx2.lineTo(x0+i*u2,y0+22);ctx2.stroke();}
+    ctx2.setLineDash([]);
+    ctx2.fillStyle=C.ten;ctx2.font="bold 13px ui-monospace,monospace";
+    ctx2.fillText(`×${info.scale} → ${sp}/${info.den10}`,w*0.5,y0+48);
+    ctx2.font="bold 28px ui-monospace,monospace";ctx2.fillStyle="#fff";
+    ctx2.fillText(decimalStr(p,q),w*0.5,h*0.72);
+  } else if(!info.terminating){
+    ctx2.fillStyle=C.sub;ctx2.font="14px ui-monospace,monospace";
+    ctx2.fillText("can't land exactly on tenths",w*0.5,y0+42);
+    ctx2.font="bold 26px ui-monospace,monospace";ctx2.fillStyle="#fff";
+    ctx2.fillText(decimalStr(p,q),w*0.5,h*0.68);
+    ctx2.fillStyle=C.sub;ctx2.font="12px ui-monospace,monospace";
+    ctx2.fillText("(repeating — denominator has factors other than 2 and 5)",w*0.5,h*0.78);
+  } else {
+    ctx2.font="bold 28px ui-monospace,monospace";ctx2.fillStyle="#fff";
+    ctx2.fillText(decimalStr(p,q),w*0.5,h*0.68);
+  }
+  if(S.narration&&S.mode==="tutorial"){
+    ctx2.fillStyle=C.sub;ctx2.font="italic 13px ui-monospace,monospace";ctx2.textAlign="left";
+    S.narration.split("\n").forEach((ln,i)=>ctx2.fillText(ln,14,20+i*18));
+  }
+  ctx2.restore();
+}
+
+function draw(){
+  drawPizza(ctx,S.pane,Math.round(S.cur.p),Math.max(2,Math.round(S.cur.q)),S.cur.reveal);
+  S.cur.scale=ease(S.cur.scale,S.tgt.scale);
+  drawScalePane(S.cur.reveal);
+}
+
+function updateHeaders(){
+  const p=Math.round(S.tgt.p),q=Math.round(S.tgt.q);
+  const info=scaleToPower10(p,q);
+  leftFormula.textContent=`${p}/${q}`;
+  rightFormula.textContent=`= ${decimalStr(p,q)}`;
+  if(info.terminating&&info.scale>1)
+    rightFormula.textContent=`${p}/${q} = ${p*info.scale}/${info.den10} = ${decimalStr(p,q)}`;
+}
+
+const STEPS=[
+  {p:1,q:2,scale:1,n:"1/2 of the pizza.\nA decimal is a fraction with denominator 10, 100, 1000…",btn:"Next →"},
+  {p:1,q:2,scale:5,n:"1/2 = 5/10 — cut into 10 slices instead of 2.\nStill half the pizza.",btn:"Next →"},
+  {p:1,q:2,scale:5,n:"5/10 reads as 0.5 on the number line.\nMove the denominator to a power of 10.",btn:"Next →"},
+  {p:1,q:4,scale:25,n:"1/4 = 25/100 = 0.25\nMultiply top and bottom until the bottom is 100.",btn:"Next →"},
+  {p:1,q:5,scale:2,n:"1/5 = 2/10 = 0.2\nDenominators of 2 and 5 always terminate.",btn:"Next →"},
+  {p:1,q:3,scale:1,n:"1/3 can't become tenths exactly → 0.333…\nExplore more fractions →",btn:"Start exploring →"},
+];
+function applyStep(){
+  const s=STEPS[S.step];
+  S.tgt.p=s.p;S.tgt.q=s.q;S.tgt.scale=s.scale;S.tgt.reveal=1;S.narration=s.n;
+  nextBtn.innerHTML=s.btn;stepDots.querySelectorAll("i").forEach((d,i)=>d.classList.toggle("on",i===S.step));
+  updateHeaders();
+}
+function markDone(){try{localStorage.setItem("mathviz.fractions-decimal.done","1");}catch(e){}}
+function nextStep(){if(S.step>=STEPS.length-1){markDone();setMode("explore");return;}S.step++;applyStep();}
+function startTutorial(){S.mode="tutorial";S.step=0;applyStep();syncUI();}
+function applyExplore(){
+  S.p=+numSlider.value;S.q=+denSlider.value;
+  if(S.p>=S.q){S.p=S.q-1;numSlider.value=S.p;}
+  numSlider.max=S.q-1;numVal.textContent=S.p;denVal.textContent=S.q;
+  S.tgt.p=S.p;S.tgt.q=S.q;
+  const info=scaleToPower10(S.p,S.q);
+  S.tgt.scale=info.terminating?info.scale:1;S.tgt.reveal=1;S.narration="";
+  updateHeaders();
+}
+function setMode(m){S.mode=m;if(m==="tutorial"){startTutorial();return;}
+  numSlider.value=1;denSlider.value=2;numSlider.max=1;applyExplore();syncUI();}
+function syncUI(){
+  document.querySelectorAll("button.mode").forEach(b=>b.classList.toggle("active",b.dataset.mode===S.mode));
+  tutCenter.classList.toggle("hidden",S.mode!=="tutorial");
+  exploreCenter.classList.toggle("hidden",S.mode!=="explore");
+  examples.innerHTML="";
+  if(S.mode==="explore"){
+    [[1,2],[1,4],[3,4],[1,5],[3,8],[1,3],[2,3]].forEach(([p,q])=>{
+      const b=document.createElement("button");b.className="ex";b.textContent=`${p}/${q}`;
+      b.onclick=()=>{denSlider.value=q;numSlider.max=q-1;numSlider.value=Math.min(p,q-1);applyExplore();};
+      examples.appendChild(b);
+    });
+  }
+}
+const tutCenter=document.getElementById("tutCenter"),exploreCenter=document.getElementById("exploreCenter");
+const nextBtn=document.getElementById("nextBtn"),stepDots=document.getElementById("stepDots");
+const leftFormula=document.getElementById("leftFormula"),rightFormula=document.getElementById("rightFormula");
+const numSlider=document.getElementById("numSlider"),denSlider=document.getElementById("denSlider");
+const numVal=document.getElementById("numVal"),denVal=document.getElementById("denVal"),examples=document.getElementById("examples");
+STEPS.forEach(()=>stepDots.insertAdjacentHTML("beforeend","<i></i>"));
+nextBtn.onclick=nextStep;
+document.querySelectorAll("button.mode").forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
+numSlider.oninput=denSlider.oninput=applyExplore;
+function loop(){
+  S.cur.p=ease(S.cur.p,S.tgt.p);S.cur.q=ease(S.cur.q,S.tgt.q);
+  S.cur.reveal=ease(S.cur.reveal,S.tgt.reveal);
+  draw();requestAnimationFrame(loop);
+}
+resize();startTutorial();requestAnimationFrame(loop);
+</script>
+</body>
+</html>

@@ -20,6 +20,9 @@ No build, no dependencies — just open the files in a browser:
 open index.html          # the skill-tree hub
 open squares.html        # jump straight to Squares  (2-D: n²)
 open cubes.html          # jump straight to Cubes    (3-D: n³)
+open powers.html         # jump straight to Powers   (4-D and beyond: nⁿ)
+open fractions.html      # jump straight to Fractions (slices · decimals)
+open trig.html           # jump straight to Sin · Cos · Tan
 ```
 
 ## Skill tree & unlocking
@@ -29,10 +32,10 @@ into themed branches (Geometry / Algebra / Number theory):
 
 ```
                  Number Line  (root)
-                /            \
-          Squares            Times Tables        (← divergent branches)
-          /     \                  \
-      Cubes   Pythagoras          Primes
+                /      |      \
+          Squares  Fractions  Times Tables
+          /     \       |            \
+      Cubes   Pythagoras  (sub-tree)  Primes
         |
       Powers
 ```
@@ -45,8 +48,9 @@ A skill is **discovered** when you complete its lesson — finish its tutorial
 discovering *Squares* lights up both *Cubes* and *Pythagoras*. Newly unlocked
 nodes pulse + raise a toast; locked nodes show 🔒 and aren't clickable.
 
-Playable today: **Squares**, **Cubes**, **Pythagoras**. The remaining stars are
-placeholders that show the shape of the tree. Use **reset progress** to re-lock.
+Playable today: **Squares**, **Cubes**, **Pythagoras**, **Powers**, **Sin Cos Tan**,
+**Fractions** (five-lesson sub-tree). The remaining stars are placeholders that
+show the shape of the tree. Use **reset progress** to re-lock.
 
 ## How to use
 
@@ -73,7 +77,26 @@ toggle collapse.
 - `squares.html` — Squares: multiplication / squaring / square roots in 2-D.
 - `cubes.html` — Cubes: boxes / cubing / cube roots in 3-D, with an orbitable
   view (custom lightweight 3-D projection on a 2-D canvas — no libraries).
+- `powers.html` — Powers: extends the dimensional story past 3-D. Two
+  synchronized panes — a 4-D/5-D/6-D/7-D **hypercube** projected into 2-D
+  (left) and a **decomposition** of `2^d` into 2 copies of `2^(d-1)` (right).
+  Pick any dimension 2–7 in Explore mode.
 - `pythagoras.html` — Pythagoras: the windmill figure (a square on each side of
   a right triangle), plus a translation-only rearrangement proof of a²+b²=c².
+- `fractions.html` — Fractions hub: a mini skill tree (proper → improper →
+  equivalent → add/subtract ∥ decimals). Pizza slices show denominator = equal
+  cuts, numerator = slices you have.
+- `fractions-proper.html` — proper fractions: one whole, cut into *q* slices,
+  shade *p* of them.
+- `fractions-improper.html` — improper fractions: more than one whole, with mixed
+  number captions.
+- `fractions-equivalent.html` — equivalent fractions: same amount, different
+  cuts (multiply top & bottom together).
+- `fractions-add.html` — add & subtract: re-slice to a common denominator, then
+  combine.
+- `fractions-decimal.html` — decimals: rescale denominator to 10/100…; dual
+  pane with bar rescaling on the right.
+- `trig.html` — sin, cos, tan: three synchronized rows (unit-circle geometry
+  left, live graph right). Slider reads α as π-fractions, degrees, and turns.
 - `White_dot_draws_line_grid_*.mp4` and `dot-grid/frames/` — the original
   reference video and extracted frames this was modeled on.

@@ -93,12 +93,16 @@ const NODES=[
      requires:"numberline", x:200,y:215, sub:"length → area → root", g:glSquare()},
   {id:"cubes",     title:"Cubes",   cat:"geometry", file:"cubes.html",
      requires:"squares",    x:110,y:380, sub:"area → volume → root", g:glCube()},
-  {id:"powers",    title:"Powers",  cat:"geometry",
+  {id:"powers",    title:"Powers",  cat:"geometry", file:"powers.html",
      requires:"cubes",      x:130,y:545, sub:"n dimensions, nⁿ", g:glPow()},
   // ----- divergent geometry sibling from squares -----
   {id:"pythagoras",title:"Pythagoras", cat:"geometry", file:"pythagoras.html",
      requires:"squares",    x:320,y:355, sub:"a² + b² = c²", g:glTri()},
+  {id:"trig",      title:"Sin Cos Tan", cat:"geometry", file:"trig.html",
+     requires:"pythagoras", x:470,y:355, sub:"unit circle · waves", g:glTrig()},
   // ----- right branch: algebra / number theory -----
+  {id:"fractions", title:"Fractions", cat:"algebra", file:"fractions.html",
+     requires:"numberline", x:400,y:140, sub:"equal slices · decimals", g:glFrac()},
   {id:"grids",     title:"Times Tables", cat:"algebra",
      requires:"numberline", x:455,y:205, sub:"a×b grids · distributive law", g:glGrid()},
   {id:"primes",    title:"Primes", cat:"number",
@@ -171,6 +175,8 @@ function glSquare(){return `<svg class="glyph" viewBox="0 0 42 42"><path d="M7 3
 function glCube(){return `<svg class="glyph" viewBox="0 0 42 42"><path d="M11 15 L21 10 L31 15 L31 28 L21 33 L11 28 Z" fill="rgba(157,139,255,.30)" stroke="#bdb1ff" stroke-width="1.5" stroke-linejoin="round"/><path d="M11 15 L21 20 L31 15 M21 20 V33" stroke="#bdb1ff" stroke-width="1.3" fill="none"/><circle cx="21" cy="10" r="3.2" fill="#fff"/></svg>`;}
 function glPow(){return `<svg class="glyph" viewBox="0 0 42 42"><text x="20" y="28" font-family="monospace" font-size="19" font-weight="bold" fill="#9d8bff" text-anchor="middle">nⁿ</text></svg>`;}
 function glTri(){return `<svg class="glyph" viewBox="0 0 42 42"><path d="M9 33 H33 L9 13 Z" fill="rgba(157,139,255,.28)" stroke="#bdb1ff" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 28 H14 V33" fill="none" stroke="#bdb1ff" stroke-width="1.3"/></svg>`;}
+function glTrig(){return `<svg class="glyph" viewBox="0 0 42 42"><circle cx="21" cy="21" r="12" fill="none" stroke="#9d8bff" stroke-width="1.4"/><path d="M21 21 L33 21" stroke="#f06b6b" stroke-width="2"/><path d="M33 21 L33 13" stroke="#5b9cf5" stroke-width="2"/><path d="M8 30 Q21 10 34 30" fill="none" stroke="#5ed3b6" stroke-width="1.5"/></svg>`;}
+function glFrac(){return `<svg class="glyph" viewBox="0 0 42 42"><circle cx="21" cy="21" r="13" fill="rgba(255,159,107,.2)" stroke="#ff9f6b" stroke-width="1.5"/><path d="M21 8 A13 13 0 0 1 21 34 Z" fill="rgba(255,159,107,.55)"/><text x="21" y="40" font-family="monospace" font-size="8" fill="#5ed3b6" text-anchor="middle">p/q</text></svg>`;}
 function glGrid(){return `<svg class="glyph" viewBox="0 0 42 42"><rect x="9" y="9" width="24" height="24" fill="rgba(94,211,182,.22)" stroke="#5ed3b6" stroke-width="1.5"/><path d="M17 9V33 M25 9V33 M9 17H33 M9 25H33" stroke="#5ed3b6" stroke-width="1.1"/></svg>`;}
 function glPrime(){return `<svg class="glyph" viewBox="0 0 42 42"><circle cx="21" cy="21" r="3.4" fill="#e6b15e"/><circle cx="11" cy="13" r="2.2" fill="#e6b15e"/><circle cx="31" cy="13" r="2.2" fill="#e6b15e"/><circle cx="13" cy="31" r="2.2" fill="#e6b15e"/><circle cx="30" cy="30" r="2.2" fill="#e6b15e"/><path d="M21 21 L11 13 M21 21 L31 13 M21 21 L13 31 M21 21 L30 30" stroke="#e6b15e" stroke-width="1" opacity=".6"/></svg>`;}
 
